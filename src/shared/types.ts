@@ -49,6 +49,12 @@ export interface ResumeEntry {
 
 export type Language = 'ko' | 'en'
 export type RepeatMode = 'none' | 'all' | 'one'
+export type UpdateChannel = 'stable' | 'beta'
+
+/** 사용자가 고르지 않았으면, 테스트 버전(0.1.1-beta.3 등)을 설치한 사람은 테스트 채널로 본다 */
+export function effectiveUpdateChannel(setting: UpdateChannel | null, version: string): UpdateChannel {
+  return setting ?? (version.includes('-') ? 'beta' : 'stable')
+}
 
 export interface Settings {
   volume: number
@@ -57,6 +63,8 @@ export interface Settings {
   playlistOpen: boolean
   repeat: RepeatMode
   subtitleFontSize: number
+  /** null이면 effectiveUpdateChannel 규칙을 따른다 */
+  updateChannel: UpdateChannel | null
 }
 
 export type UpdateStatus =

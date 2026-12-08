@@ -16,7 +16,7 @@ import {
   setResume,
   setSettings
 } from './store'
-import { checkForUpdates, initUpdater, installUpdate } from './updater'
+import { applyUpdateChannel, checkForUpdates, initUpdater, installUpdate } from './updater'
 
 // E2E 테스트가 실제 사용자 설정/이어보기 기록을 건드리지 않도록 분리
 if (process.env['VP_USER_DATA']) app.setPath('userData', process.env['VP_USER_DATA'])
@@ -131,7 +131,14 @@ if (!app.requestSingleInstanceLock()) {
       extractEmbeddedSubtitle(path, index)
     )
     ipcMain.handle(IPC.getSettings, () => getSettings())
-    ipcMain.handle(IPC.setSettings, (_e, patch: Partial<Settings>) => setSettings(patch))
+    ipcMain.handle(IPC.setSettings, (_e, patch: Partial<Settings>) => {
+      const next = setSettings(patch)
+      if ('updateChannel' in patch) {
+        applyUpdateChannel(next.updateChannel)
+        void checkForUpdates()
+      }
+      return next
+    })
     ipcMain.handle(IPC.getResume, (_e, path: string) => getResume(path))
     ipcMain.handle(IPC.setResume, (_e, path: string, position: number, duration: number) =>
       setResume(path, { position, duration })
