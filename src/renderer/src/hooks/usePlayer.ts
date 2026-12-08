@@ -1,0 +1,286 @@
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { canRemux, fallbackMode } from '@shared/formats'
+import { buildMediaUrl } from '@shared/media-url'
+import type { MediaInfo, PlaybackMode } from '@shared/types'
+import { clamp } from '../lib/format'
+
+export interface PlayerCallbacks {
+  onEnded: () => void
+  onFallback: () => void
+  onError: (message: string) => void
+}
+
+/**
+ * <video> 하나로 세 가지 재생 방식을 다룬다.
+ * - direct: 파일을 그대로 재생 (탐색은 브라우저가 처리)
+ * - remux/transcode: ffmpeg 스트림. 스트림은 `start` 초부터 시작하므로
+ *   실제 재생 위치 = start + video.currentTime 이고, 탐색할 때마다 스트림을 새로 연다.
+ */
+export function usePlayer(videoRef: RefObject<HTMLVideoElement | null>, callbacks: PlayerCallbacks) {
+  const [info, setInfo] = useState<MediaInfo | null>(null)
+  const [mode, setMode] = useState<PlaybackMode>('direct')
+  const [audioIndex, setAudioIndex] = useState(0)
+  const [currentTime, setCurrentTime] = useState(0)
+  const [duration, setDuration] = useState(0)
+  const [bufferedEnd, setBufferedEnd] = useState(0)
+  const [paused, setPaused] = useState(true)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [rate, setRateState] = useState(1)
+
+  const infoRef = useRef<MediaInfo | null>(null)
+  const modeRef = useRef<PlaybackMode>('direct')
+  const startRef = useRef(0)
+  const audioRef = useRef(0)
+  const pendingSeekRef = useRef<number | null>(null)
+  const loadIdRef = useRef(0)
+  /** 사용자가 재생을 원하는지. src를 바꿀 때 생기는 pause 이벤트와 구분하기 위해 따로 둔다. */
+  const playIntentRef = useRef(false)
+  const switchingRef = useRef(false)
+  const callbacksRef = useRef(callbacks)
+  callbacksRef.current = callbacks
+
+  const getTime = useCallback((): number => {
+    const v = videoRef.current
+    if (!v) return 0
+    if (pendingSeekRef.current !== null) return pendingSeekRef.current
+    return modeRef.current === 'direct' ? v.currentTime : startRef.current + v.currentTime
+  }, [videoRef])
+
+  const open = useCallback(
+    (media: MediaInfo, nextMode: PlaybackMode, startAt: number, audio: number, autoplay: boolean) => {
+      const v = videoRef.current
+      if (!v) return
+      modeRef.current = nextMode
+      audioRef.current = audio
+      setMode(nextMode)
+      setAudioIndex(audio)
+      setError(null)
+      setLoading(true)
+      if (nextMode === 'direct') {
+        startRef.current = 0
+        pendingSeekRef.current = startAt > 0 ? startAt : null
+      } else {
+        startRef.current = startAt
+        pendingSeekRef.current = null
+      }
+      setCurrentTime(startAt)
+      setBufferedEnd(startAt)
+      playIntentRef.current = autoplay
+      switchingRef.current = true
+      v.autoplay = autoplay
+      v.src = buildMediaUrl({ path: media.path, mode: nextMode, start: startAt, audio })
+      v.load()
+    },
+    [videoRef]
+  )
+
+  const load = useCallback(
+    async (path: string, startAt = 0, autoplay = true): Promise<MediaInfo | null> => {
+      const id = ++loadIdRef.current
+      setLoading(true)
+      setError(null)
+      try {
+        const media = await window.api.probe(path)
+        if (id !== loadIdRef.current) return null
+        infoRef.current = media
+        setInfo(media)
+        setDuration(media.duration)
+        open(media, media.mode, startAt, 0, autoplay)
+        return media
+      } catch (e) {
+        if (id !== loadIdRef.current) return null
+        setLoading(false)
+        const message = e instanceof Error ? e.message : String(e)
+        setError(message)
+        callbacksRef.current.onError(message)
+        return null
+      }
+    },
+    [open]
+  )
+
+  const unload = useCallback(() => {
+    loadIdRef.current++
+    const v = videoRef.current
+    infoRef.current = null
+    setInfo(null)
+    setCurrentTime(0)
+    setDuration(0)
+    setLoading(false)
+    setError(null)
+    if (v) {
+      v.removeAttribute('src')
+      v.load()
+    }
+  }, [videoRef])
+
+  const seek = useCallback(
+    (time: number) => {
+      const v = videoRef.current
+      const media = infoRef.current
+      if (!v || !media) return
+      const total = media.duration || v.duration || 0
+      const t = clamp(time, 0, Math.max(0, total - 0.5))
+      setCurrentTime(t)
+      if (modeRef.current === 'direct') {
+        if (pendingSeekRef.current !== null) pendingSeekRef.current = t
+        else v.currentTime = t
+        return
+      }
+      // 이미 받아둔 구간이면 스트림을 다시 열지 않는다
+      const rel = t - startRef.current
+      const buf = v.buffered
+      if (rel >= 0 && buf.length > 0 && rel <= buf.end(buf.length - 1) - 0.5) {
+        v.currentTime = rel
+        return
+      }
+      open(media, modeRef.current, t, audioRef.current, playIntentRef.current)
+    },
+    [videoRef, open]
+  )
+
+  const togglePlay = useCallback(() => {
+    const v = videoRef.current
+    if (!v || !infoRef.current) return
+    if (v.paused) {
+      playIntentRef.current = true
+      void v.play().catch(() => undefined)
+    } else {
+      playIntentRef.current = false
+      v.autoplay = false
+      v.pause()
+    }
+  }, [videoRef])
+
+  const setRate = useCallback(
+    (r: number) => {
+      const v = videoRef.current
+      const next = Math.round(clamp(r, 0.25, 4) * 100) / 100
+      setRateState(next)
+      if (v) {
+        v.defaultPlaybackRate = next
+        v.playbackRate = next
+      }
+    },
+    [videoRef]
+  )
+
+  const selectAudio = useCallback(
+    (index: number) => {
+      const v = videoRef.current
+      const media = infoRef.current
+      if (!v || !media || index === audioRef.current) return
+      // direct 재생은 첫 번째 오디오만 나오므로 다른 트랙은 스트림으로 연다
+      let nextMode = modeRef.current
+      if (index !== 0 && nextMode === 'direct') {
+        nextMode = canRemux(media.videoCodec) ? 'remux' : 'transcode'
+      } else if (index === 0 && media.mode === 'direct') {
+        nextMode = 'direct'
+      }
+      open(media, nextMode, getTime(), index, playIntentRef.current)
+    },
+    [videoRef, open, getTime]
+  )
+
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v) return
+
+    const tryFallback = (): boolean => {
+      const media = infoRef.current
+      if (!media) return false
+      const next = fallbackMode(modeRef.current, media.videoCodec)
+      if (!next) return false
+      callbacksRef.current.onFallback()
+      open(media, next, getTime(), audioRef.current, playIntentRef.current)
+      return true
+    }
+
+    const onLoadedMetadata = (): void => {
+      switchingRef.current = false
+      const media = infoRef.current
+      // 코덱을 지원하지 않으면 오류 없이 소리만 나는 경우가 있다
+      if (media?.videoCodec && v.videoWidth === 0 && media.width && tryFallback()) return
+      if (pendingSeekRef.current !== null) {
+        v.currentTime = pendingSeekRef.current
+        pendingSeekRef.current = null
+      }
+      if (modeRef.current === 'direct' && Number.isFinite(v.duration) && v.duration > 0) {
+        setDuration(v.duration)
+      }
+    }
+    const onTimeUpdate = (): void => setCurrentTime(getTime())
+    const onProgress = (): void => {
+      const b = v.buffered
+      if (b.length) {
+        const end = b.end(b.length - 1)
+        setBufferedEnd(modeRef.current === 'direct' ? end : startRef.current + end)
+      }
+    }
+    const onPlay = (): void => {
+      playIntentRef.current = true
+      setPaused(false)
+    }
+    const onPause = (): void => {
+      if (!switchingRef.current) playIntentRef.current = false
+      setPaused(true)
+    }
+    const onWaiting = (): void => setLoading(true)
+    const onReady = (): void => setLoading(false)
+    const onEnded = (): void => callbacksRef.current.onEnded()
+    const onError = (): void => {
+      if (!infoRef.current || !v.getAttribute('src')) return
+      if (tryFallback()) return
+      setLoading(false)
+      const message = v.error?.message || 'MEDIA_ERR'
+      setError(message)
+      callbacksRef.current.onError(message)
+    }
+
+    v.addEventListener('loadedmetadata', onLoadedMetadata)
+    v.addEventListener('timeupdate', onTimeUpdate)
+    v.addEventListener('progress', onProgress)
+    v.addEventListener('play', onPlay)
+    v.addEventListener('pause', onPause)
+    v.addEventListener('waiting', onWaiting)
+    v.addEventListener('canplay', onReady)
+    v.addEventListener('playing', onReady)
+    v.addEventListener('ended', onEnded)
+    v.addEventListener('error', onError)
+    return () => {
+      v.removeEventListener('loadedmetadata', onLoadedMetadata)
+      v.removeEventListener('timeupdate', onTimeUpdate)
+      v.removeEventListener('progress', onProgress)
+      v.removeEventListener('play', onPlay)
+      v.removeEventListener('pause', onPause)
+      v.removeEventListener('waiting', onWaiting)
+      v.removeEventListener('canplay', onReady)
+      v.removeEventListener('playing', onReady)
+      v.removeEventListener('ended', onEnded)
+      v.removeEventListener('error', onError)
+    }
+  }, [videoRef, open, getTime])
+
+  return {
+    info,
+    mode,
+    audioIndex,
+    currentTime,
+    duration,
+    bufferedEnd,
+    paused,
+    loading,
+    error,
+    rate,
+    getTime,
+    load,
+    unload,
+    seek,
+    togglePlay,
+    setRate,
+    selectAudio
+  }
+}
+
+export type Player = ReturnType<typeof usePlayer>

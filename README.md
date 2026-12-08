@@ -1,1 +1,86 @@
-# video_palyer
+# Video Player
+
+Windows용 설치형 동영상 플레이어입니다. Electron + React + TypeScript로 만들었고, 브라우저가 직접 재생하지 못하는 형식(MKV의 AC3 음성, AVI, HEVC 등)은 앱에 포함된 FFmpeg로 실시간 변환해 재생합니다.
+
+## 주요 기능
+
+- 거의 모든 동영상/음악 형식 재생 (MP4, MKV, AVI, MOV, WMV, FLV, TS, WebM, MP3, FLAC …)
+- 파일/폴더 끌어다 놓기, 재생목록(반복 없음 / 전체 반복 / 한 곡 반복)
+- 자막: SMI, SRT, VTT, ASS/SSA + MKV 내장 텍스트 자막
+  - 같은 이름의 자막 파일 자동 로드, CP949(EUC-KR) 자동 인식, 싱크·크기 조절
+- 오디오 트랙 선택 (다국어/해설 트랙)
+- 재생 속도 0.25x ~ 3x
+- 보던 위치부터 이어보기
+- 키보드 단축키 (앱에서 `F1`)
+- 한국어 / English
+- 파일 연결: 설치 후 동영상을 더블클릭하면 이 플레이어로 열기 가능
+- 자동 업데이트 (GitHub Releases)
+
+## 설치 (사용자)
+
+1. [Releases](https://github.com/leedongsun8/video_palyer/releases)에서 `Video Player-Setup-x.y.z.exe`를 받아 실행합니다.
+2. 코드 서명을 하지 않았기 때문에 Windows SmartScreen 경고가 뜰 수 있습니다. **추가 정보 → 실행**을 누르면 됩니다.
+3. 동영상을 더블클릭으로 열려면 파일 우클릭 → **연결 프로그램 → 다른 앱 선택 → Video Player → 항상 사용**을 선택합니다.
+
+새 버전이 Releases에 올라오면 앱이 자동으로 내려받고, 다음 실행 때 설치됩니다(설정 메뉴에서 바로 재시작해 설치할 수도 있습니다).
+
+## 단축키
+
+| 키 | 동작 |
+| --- | --- |
+| `Space` / `K` | 재생 / 일시정지 |
+| `←` / `→` | 5초 뒤로 / 앞으로 (`Ctrl`과 함께 30초) |
+| `↑` / `↓` / 마우스 휠 | 볼륨 |
+| `M` | 음소거 |
+| `F` / `Enter` / 더블클릭 | 전체화면 (`Esc`로 종료) |
+| `[` / `]` / `Backspace` | 재생 속도 느리게 / 빠르게 / 원래대로 |
+| `PageUp` / `PageDown` | 이전 / 다음 파일 |
+| `,` / `.` | 자막 싱크 -0.5초 / +0.5초 |
+| `S` | 자막 켜기 / 끄기 |
+| `L` | 재생목록 열기 / 닫기 |
+| `Ctrl+O` | 파일 열기 |
+
+## 개발
+
+필요한 것: Node.js 22 이상
+
+```bash
+npm install          # 의존성 설치 (FFmpeg 바이너리도 함께 받음)
+npm run dev          # 개발 모드 실행 (화면 코드는 저장하면 바로 반영)
+npm run typecheck    # 타입 검사
+npm test             # 단위 테스트 (자막 파서, 재생 방식 판단)
+npm run build        # 빌드
+npm run test:e2e     # 실제 앱을 띄워 전체 기능 확인 (build 후 실행)
+npm run dist:win     # Windows 설치 파일 생성 → release/<버전>/ (Windows에서 실행)
+```
+
+Windows가 아닌 환경에서는 `dist:win` 마지막 단계(NSIS)에 Wine이 필요합니다. GitHub Actions가 Windows에서 설치 파일을 만들어 주므로 보통은 신경 쓰지 않아도 됩니다.
+
+### 새 버전 배포
+
+```bash
+npm version patch    # 0.1.0 → 0.1.1 (package.json 수정 + v0.1.1 태그 생성)
+git push --follow-tags
+```
+
+태그가 올라가면 `.github/workflows/release.yml`이 Windows에서 설치 파일을 만들어 GitHub Releases에 올립니다. 설치된 앱은 이 Releases를 보고 자동 업데이트합니다.
+
+PR이나 `main` 푸시마다 CI가 검사를 돌리고, Windows 설치 파일을 Actions 아티팩트(`windows-installer`)로 올립니다. 배포 전에 받아서 시험해 볼 수 있습니다.
+
+### 폴더 구조
+
+```
+src/
+  main/        Electron 메인 프로세스 (창, 파일 접근, FFmpeg, 자동 업데이트)
+  preload/     화면에 공개하는 API (window.api)
+  renderer/    React 화면
+  shared/      양쪽에서 같이 쓰는 타입, 형식 판단, IPC 채널 이름
+e2e/           실제 앱을 띄우는 E2E 테스트와 테스트용 미디어 생성
+build/         아이콘 (icon.svg를 고친 뒤 npm run icon)
+```
+
+구조와 작업 규칙은 [AGENTS.md](./AGENTS.md)에 자세히 적어 두었습니다. Claude Code, Cursor 같은 AI 도구도 이 파일을 읽고 작업합니다.
+
+## 라이선스 참고
+
+앱에 포함된 FFmpeg 바이너리(`ffmpeg-static`)는 GPL 빌드입니다. 개인 용도로는 문제없지만, 이 앱을 유료로 팔거나 소스 공개 없이 배포하려면 LGPL 빌드로 바꾸는 등 라이선스를 다시 검토해야 합니다.

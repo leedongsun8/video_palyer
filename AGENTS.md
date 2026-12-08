@@ -1,0 +1,79 @@
+# AGENTS.md
+
+AI 코딩 도구(Claude Code, Cursor, Codex 등)와 사람이 이 저장소에서 작업할 때 따르는 안내서입니다. 사용자는 바이브 코딩으로 기능을 요청하므로, 요청을 받으면 아래 구조와 규칙에 맞춰 구현하고 검증까지 끝내세요.
+
+## 제품
+
+- Windows용 설치형 동영상 플레이어. 개인/지인 배포(GitHub Releases), 자동 업데이트 지원
+- 미니멀 다크 UI, 한국어/영어
+
+## 기술 스택
+
+- Electron 45, electron-vite 5, Vite 7, React 19, TypeScript (strict)
+- `ffmpeg-static`, `ffprobe-static`: 앱에 포함되는 FFmpeg 바이너리
+- `electron-builder` (NSIS 설치 파일, 파일 연결), `electron-updater` (GitHub Releases)
+- 테스트: Vitest(단위), Playwright `_electron`(E2E)
+- 상태 관리 라이브러리, CSS 프레임워크, i18n 라이브러리는 쓰지 않는다. 필요해지기 전에는 의존성을 늘리지 않는다.
+
+## 구조
+
+```
+src/main/index.ts        앱 시작, 단일 인스턴스, 창 생성, IPC 핸들러 등록, 실행 인자(파일 연결)
+src/main/media.ts        ffprobe 분석, vp-media:// 프로토콜(파일 직접 제공 / FFmpeg 스트림)
+src/main/ffmpeg.ts       ffmpeg/ffprobe 경로(asar.unpacked 보정)와 실행 도우미
+src/main/subtitles.ts    외부 자막 찾기, 내장 자막 추출
+src/main/store.ts        settings.json, resume.json (userData 폴더)
+src/main/updater.ts      자동 업데이트
+src/preload/index.ts     window.api 정의 (renderer가 쓸 수 있는 유일한 통로)
+src/shared/ipc.ts        IPC 채널 이름 상수
+src/shared/types.ts      공용 타입 (MediaInfo, Settings …)
+src/shared/formats.ts    확장자 목록, 재생 방식 판단(decidePlaybackMode)
+src/shared/media-url.ts  vp-media:// URL 생성
+src/renderer/src/App.tsx               화면 전체 상태: 재생목록, 이어보기, 단축키, 드래그앤드롭
+src/renderer/src/hooks/usePlayer.ts    <video> 제어, 재생 방식 전환/대체, 탐색
+src/renderer/src/hooks/useSubtitles.ts 자막 소스 목록, 자동 선택, 싱크
+src/renderer/src/lib/subtitles.ts      자막 디코딩(CP949)/파싱 (SMI, SRT, VTT, ASS)
+src/renderer/src/lib/i18n.tsx          번역 사전(ko, en)
+src/renderer/src/components/           Controls, SeekBar, Menu, PlaylistPanel, HelpDialog, SubtitleOverlay, Icons
+```
+
+## 재생 방식 (가장 중요한 설계)
+
+`<video>` 하나로 세 가지 방식을 쓴다. 판단은 `src/shared/formats.ts`.
+
+| 방식 | 언제 | 어떻게 |
+| --- | --- | --- |
+| `direct` | Chromium이 컨테이너·코덱을 모두 지원 (MP4/H.264/AAC, WebM, MP3 …) | `vp-media://direct/?path=` 가 파일을 Range 요청으로 제공 |
+| `remux` | 영상 코덱은 지원하지만 음성/컨테이너가 안 됨 (MKV+AC3/DTS 등) | FFmpeg가 영상은 복사, 음성은 AAC로 바꿔 fragmented MP4로 스트리밍 |
+| `transcode` | 영상 코덱부터 미지원 (MPEG-4 Part 2, WMV, VC-1 …) | FFmpeg가 H.264(최대 1080p)로 실시간 인코딩 |
+
+- 스트림 방식에서는 `<video>`의 시간이 0부터 시작한다. 실제 위치 = `start + video.currentTime`. 이미 받아둔 구간 밖으로 탐색하면 `start`를 바꿔 스트림을 새로 연다 (`usePlayer.seek`).
+- 재생 중 오류가 나거나 영상 크기가 0이면(코덱 미지원) `fallbackMode`로 다음 방식을 시도한다. HEVC는 하드웨어 디코더가 있으면 direct, 없으면 transcode로 넘어간다.
+- 동시에 하나의 FFmpeg 스트림만 유지한다 (`killActiveStream`).
+- direct 모드는 첫 번째 오디오 트랙만 나오므로, 다른 트랙을 고르면 remux로 연다.
+
+## 작업 규칙
+
+- **IPC 추가 순서**: `shared/ipc.ts`에 채널 이름 → `main/index.ts`의 `registerIpc`에 핸들러 → `preload/index.ts`의 `api`에 함수. renderer는 `window.api`만 쓴다 (Node/Electron 직접 접근 금지, `contextIsolation`과 `sandbox` 유지).
+- **문구 추가**: `lib/i18n.tsx`의 `ko`와 `en`에 모두 넣는다. 타입 때문에 한쪽만 넣으면 컴파일이 실패한다. 화면 문자열을 코드에 직접 쓰지 않는다.
+- **단축키 추가**: `App.tsx`의 `keyHandler`와 `HelpDialog.tsx`의 목록, README 단축키 표를 함께 고친다.
+- **설정 추가**: `shared/types.ts`의 `Settings`와 `main/store.ts`의 `DEFAULT_SETTINGS`.
+- **지원 확장자 추가**: `shared/formats.ts`와 `electron-builder.yml`의 `fileAssociations`.
+- 순수 로직(파서, 판단 함수)은 `lib/`나 `shared/`에 두고 옆에 `*.test.ts`를 만든다.
+- 코드 주석은 코드만 봐서는 알 수 없는 이유나 제약만 한국어로 짧게 적는다.
+
+## 검증 (작업을 끝내기 전에 반드시)
+
+```bash
+npm run typecheck
+npm test
+npm run build && npm run test:e2e   # Linux에서는 화면이 없으면 xvfb-run -a 를 앞에 붙인다
+```
+
+`e2e/smoke.mjs`는 테스트용 미디어(MP4+CP949 SMI, MKV+AC3+내장자막+오디오 2개, AVI, HEVC, MP3)를 만들어 실제 앱으로 재생·자막·탐색·이어보기·단축키를 확인한다. 새 기능을 넣으면 여기에도 확인 단계를 추가한다. `SHOTS=1`이면 `e2e/output/`에 스크린샷을 남긴다.
+
+## 배포
+
+- `npm version patch|minor|major` → `git push --follow-tags` → `release.yml`이 Windows 설치 파일을 GitHub Releases에 올린다.
+- 앱은 시작 5초 후 업데이트를 확인하고, 내려받은 업데이트는 종료할 때 설치한다.
+- 코드 서명은 하지 않는다(개인 배포). 서명하려면 `electron-builder.yml`의 `win`에 인증서 설정을 추가한다.

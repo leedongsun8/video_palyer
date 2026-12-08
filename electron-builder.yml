@@ -1,0 +1,50 @@
+appId: com.leedongsun8.videoplayer
+productName: Video Player
+copyright: Copyright © 2026 leedongsun8
+
+directories:
+  output: release/${version}
+  buildResources: build
+
+files:
+  - out/**/*
+  - package.json
+  - '!**/node_modules/ffprobe-static/bin/darwin/**'
+  - '!**/node_modules/ffprobe-static/bin/linux/**'
+  - '!**/node_modules/ffprobe-static/bin/win32/ia32/**'
+
+asarUnpack:
+  - '**/node_modules/ffmpeg-static/**'
+  - '**/node_modules/ffprobe-static/**'
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.png
+  artifactName: ${productName}-Setup-${version}.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Video Player
+  deleteAppDataOnUninstall: false
+
+fileAssociations:
+  - ext: [mp4, m4v, mkv, webm, avi, mov, wmv, flv, ts, m2ts, mts, mpg, mpeg, 3gp, ogv]
+    name: Video
+    description: Video file
+    role: Viewer
+  - ext: [mp3, m4a, flac, wav, ogg, opus, aac, wma]
+    name: Audio
+    description: Audio file
+    role: Viewer
+
+publish:
+  provider: github
+  owner: leedongsun8
+  repo: video_palyer
+  releaseType: release
