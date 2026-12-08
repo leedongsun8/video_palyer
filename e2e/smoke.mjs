@@ -1,0 +1,239 @@
+// 실제 Electron 앱을 띄워 주요 기능을 확인하는 E2E 테스트.
+// 사용법: npm run build && npm run test:e2e
+//   RECORD=1   → e2e/output/video 에 녹화
+//   SHOTS=1    → e2e/output 에 스크린샷 저장
+import { _electron as electron } from 'playwright'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { FILES, makeMedia } from './make-media.mjs'
+
+makeMedia()
+const OUT = join(import.meta.dirname, 'output')
+const userData = mkdtempSync(join(tmpdir(), 'video-player-e2e-'))
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const results = []
+const check = (name, ok, detail) => {
+  results.push({ name, ok })
+  console.log(ok ? 'PASS' : 'FAIL', name, ok ? '' : JSON.stringify(detail))
+}
+
+const app = await electron.launch({
+  cwd: join(import.meta.dirname, '..'),
+  args: ['.', '--no-sandbox', FILES.mp4],
+  env: { ...process.env, VP_USER_DATA: userData },
+  recordVideo: process.env.RECORD
+    ? { dir: join(OUT, 'video'), size: { width: 1280, height: 760 } }
+    : undefined
+})
+const page = await app.firstWindow()
+page.on('pageerror', (e) => console.log('[pageerror]', e))
+await page.waitForSelector('video')
+const shot = async (name) => {
+  if (process.env.SHOTS) await page.screenshot({ path: join(OUT, `${name}.png`) })
+}
+
+// 한국어 UI로 고정
+await page.evaluate(() => window.api.setSettings({ language: 'ko' }))
+await page.reload()
+await page.waitForSelector('video')
+// reload로 실행 인자 파일이 소비되었으므로 다시 연다
+await app.evaluate(({ BrowserWindow }, paths) => {
+  BrowserWindow.getAllWindows()[0].webContents.send('event:open-files', paths)
+}, [FILES.mp4])
+
+// 녹화에서 마우스 위치가 보이도록 커서 표시
+await page.addStyleTag({
+  content: `#__cursor{position:fixed;width:18px;height:18px;border-radius:50%;background:rgba(255,80,80,.85);
+  border:2px solid #fff;pointer-events:none;z-index:99999;transform:translate(-50%,-50%)}`
+})
+await page.evaluate(() => {
+  const c = document.createElement('div')
+  c.id = '__cursor'
+  document.body.appendChild(c)
+  window.addEventListener('mousemove', (e) => {
+    c.style.left = e.clientX + 'px'
+    c.style.top = e.clientY + 'px'
+  }, true)
+})
+
+const state = () =>
+  page.evaluate(() => {
+    const v = document.querySelector('video')
+    return {
+      src: v.currentSrc.split('?')[0],
+      t: Number(v.currentTime.toFixed(2)),
+      paused: v.paused,
+      w: v.videoWidth,
+      rate: v.playbackRate,
+      vol: v.volume,
+      time: document.querySelector('.time')?.textContent,
+      badge: document.querySelector('.badge')?.textContent ?? null,
+      sub: document.querySelector('.subtitle-text')?.textContent ?? null,
+      title: document.querySelector('.titlebar-name')?.textContent,
+      toast: document.querySelector('.toast')?.textContent ?? null,
+      osd: document.querySelector('.osd')?.textContent ?? null,
+      items: document.querySelectorAll('.playlist-item').length
+    }
+  })
+
+async function waitFor(pred, timeout = 20000) {
+  const start = Date.now()
+  let s
+  while (Date.now() - start < timeout) {
+    s = await state()
+    if (pred(s)) return s
+    await sleep(250)
+  }
+  return s
+}
+const playing = (s) => !s.paused && s.t > 0.5
+const srcParam = (name) =>
+  page.evaluate((n) => new URL(document.querySelector('video').currentSrc).searchParams.get(n), name)
+
+async function moveTo(locator) {
+  const box = await locator.boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 })
+  await sleep(250)
+}
+async function click(selector) {
+  const loc = page.locator(selector).first()
+  await moveTo(loc)
+  await loc.click()
+  await sleep(300)
+}
+async function clickMenu(text) {
+  const loc = page.locator('.menu-item', { hasText: text }).first()
+  await moveTo(loc)
+  await loc.click()
+  await sleep(300)
+}
+async function seekBarTo(fraction) {
+  const bar = await page.locator('.seekbar').boundingBox()
+  await page.mouse.move(bar.x + bar.width * fraction, bar.y + bar.height / 2, { steps: 10 })
+  await page.mouse.down()
+  await page.mouse.up()
+}
+
+try {
+  // 1) MP4 + 외부 SMI 자막
+  let s = await waitFor((s) => playing(s) && s.sub)
+  check('MP4 바로 재생(direct)', playing(s) && s.src.startsWith('vp-media://direct') && s.items === 1, s)
+  check('외부 SMI(CP949) 자막 자동 표시', s.sub === '안녕하세요, 외부 SMI 자막입니다', s)
+  await shot('01-mp4')
+  s = await waitFor((s) => s.sub?.includes('CP949'), 8000)
+  check('SMI <br> 줄바꿈', s.sub === 'CP949 인코딩도\n잘 보입니다', s)
+
+  // 2) 키보드 단축키
+  await page.mouse.move(640, 300, { steps: 5 })
+  await page.keyboard.press('Space')
+  await sleep(300)
+  check('Space 일시정지', (await state()).paused)
+  await page.keyboard.press('Space')
+  await page.keyboard.press(']')
+  await sleep(200)
+  s = await state()
+  check('] 속도 1.25x', s.rate === 1.25 && !!s.osd?.includes('1.25'), s)
+  await page.keyboard.press('Backspace')
+  await page.keyboard.press('ArrowDown')
+  await sleep(200)
+  s = await state()
+  check('↓ 볼륨 95%, Backspace 속도 복귀', Math.abs(s.vol - 0.95) < 0.001 && s.rate === 1, s)
+  const before = (await state()).t
+  await page.keyboard.press('ArrowRight')
+  await sleep(400)
+  s = await state()
+  check('→ 5초 앞으로', s.t - before >= 4.5, { before, ...s })
+  await page.evaluate(() => (document.querySelector('video').currentTime = 20))
+  await sleep(1200)
+
+  // 3) 파일 연결(더블클릭)/두 번째 실행으로 들어온 파일들
+  await app.evaluate(({ BrowserWindow }, paths) => {
+    BrowserWindow.getAllWindows()[0].webContents.send('event:open-files', paths)
+  }, [FILES.mkv, FILES.avi, FILES.hevc, FILES.mp3])
+  s = await waitFor((s) => s.title === '02 MKV AC3.mkv' && playing(s))
+  check(
+    'MKV(AC3) remux 재생 + 변환 배지',
+    playing(s) && (await srcParam('mode')) === 'remux' && s.badge === '변환 재생 중' && s.items === 5,
+    s
+  )
+  await shot('02-mkv')
+
+  await page.mouse.move(640, 500, { steps: 5 })
+  await click('button[title="자막"]')
+  await shot('03-subtitle-menu')
+  await clickMenu('ENG')
+  await seekBarTo(7 / 90)
+  s = await waitFor((s) => s.sub === '두 번째 내장 자막', 10000)
+  check('MKV 내장 자막 추출 + 탐색 후 표시', s.sub === '두 번째 내장 자막', s)
+  await shot('04-embedded-sub')
+
+  await click('button[title="오디오 트랙"]')
+  await shot('05-audio-menu')
+  await clickMenu('Commentary')
+  s = await waitFor((s) => playing(s), 10000)
+  check('오디오 트랙 2(Commentary) 전환', (await srcParam('audio')) === '1' && playing(s), s)
+
+  await seekBarTo(0.5)
+  s = await waitFor((s) => playing(s) && !!s.time?.startsWith('00:4'), 10000)
+  check('remux 탐색(45초)', !!s.time?.startsWith('00:4'), s)
+
+  // 4) AVI → 실시간 변환
+  await page.keyboard.press('PageDown')
+  s = await waitFor((s) => s.title === '03 옛날 AVI.avi' && playing(s))
+  check('AVI(MPEG-4) 실시간 변환 재생', playing(s) && (await srcParam('mode')) === 'transcode' && s.w === 640, s)
+  await shot('06-avi')
+
+  // 5) HEVC → 하드웨어 디코딩이 없으면 변환으로 대체
+  await page.keyboard.press('PageDown')
+  s = await waitFor((s) => s.title === '04 HEVC.mkv' && playing(s) && s.w > 0, 30000)
+  const hevcMode = (await srcParam('mode')) ?? 'direct'
+  check(`HEVC 재생 (방식: ${hevcMode})`, playing(s) && s.w === 1280, s)
+  await shot('07-hevc')
+
+  // 6) MP3
+  await page.keyboard.press('PageDown')
+  s = await waitFor((s) => s.title === '05 음악.mp3' && playing(s))
+  check('MP3 재생', playing(s) && s.src.startsWith('vp-media://direct'), s)
+  await shot('08-mp3')
+
+  // 7) 이어보기
+  const first = page.locator('.playlist-item').first()
+  await moveTo(first)
+  await first.dblclick()
+  s = await waitFor((s) => s.title === '01 기본 H264.mp4' && playing(s) && !!s.toast)
+  check('이어보기(20초 부근부터)', !!s.toast?.includes('00:2') && s.t >= 19, s)
+  await shot('09-resume')
+  await click('.toast .text-btn.primary')
+  s = await state()
+  check('처음부터 버튼', s.t < 2 && !s.toast, s)
+
+  // 8) 도움말 / 언어 / 전체화면
+  await page.keyboard.press('F1')
+  await sleep(400)
+  await shot('10-help')
+  check('F1 단축키 도움말', await page.locator('.modal').isVisible())
+  await page.keyboard.press('Escape')
+  await click('button[title="설정"]')
+  await shot('11-settings')
+  await click('.segmented button:has-text("English")')
+  check('영어로 전환', await page.locator('.menu-title', { hasText: 'Settings' }).isVisible())
+  await shot('12-english')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('f')
+  await sleep(1200)
+  const isFs = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFullScreen())
+  check('F 전체화면', await isFs())
+  await shot('13-fullscreen')
+  await page.keyboard.press('Escape')
+  await sleep(800)
+  check('Esc 전체화면 종료', !(await isFs()))
+} finally {
+  await app.close()
+  rmSync(userData, { recursive: true, force: true })
+}
+
+const failed = results.filter((r) => !r.ok)
+console.log(`\n${results.length - failed.length}/${results.length} passed`)
+process.exit(failed.length ? 1 : 0)
