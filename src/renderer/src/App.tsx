@@ -9,6 +9,7 @@ import { PlaylistPanel, type PlaylistItem } from './components/PlaylistPanel'
 import { SubtitleOverlay } from './components/SubtitleOverlay'
 import { usePlayer } from './hooks/usePlayer'
 import { useSubtitles } from './hooks/useSubtitles'
+import { useStagePointer } from './hooks/useStagePointer'
 import { clamp, fileName, formatTime } from './lib/format'
 import { I18nProvider, systemLanguage, useT } from './lib/i18n'
 
@@ -398,6 +399,10 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  const stagePointer = useStagePointer(() => {
+    if (player.info) player.togglePlay()
+  }, toggleFullscreen)
+
   // ---------- 드래그 앤 드롭 ----------
   const onDrop = (e: DragEvent): void => {
     e.preventDefault()
@@ -430,8 +435,7 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
       <div className="main">
         <div
           className="stage"
-          onClick={() => player.info && player.togglePlay()}
-          onDoubleClick={toggleFullscreen}
+          {...stagePointer}
           onWheel={(e) => changeVolume(settingsRef.current.volume + (e.deltaY < 0 ? 0.05 : -0.05), true)}
         >
           <video ref={videoRef} className="video" playsInline />
