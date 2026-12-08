@@ -25,6 +25,16 @@ Windows용 설치형 동영상 플레이어입니다. Electron + React + TypeScr
 
 새 버전이 Releases에 올라오면 앱이 자동으로 내려받고, 다음 실행 때 설치됩니다(설정 메뉴에서 바로 재시작해 설치할 수도 있습니다).
 
+### 테스트 버전으로 수정 사항 바로 확인하기
+
+코드를 수정해 GitHub에 올릴 때마다 테스트 버전(예: `0.1.1-beta.7`)이 Releases에 **Pre-release**로 자동으로 올라갑니다.
+
+1. 처음 한 번만 [Releases](https://github.com/leedongsun8/video_palyer/releases)에서 가장 위의 테스트 버전 `VideoPlayer-Setup-….exe`를 받아 설치합니다.
+2. 그다음부터는 앱을 켜 두면 새 테스트 버전을 알아서 내려받습니다. 화면에 뜨는 **지금 재시작하여 설치**를 누르거나, 앱을 껐다 켜면 적용됩니다.
+3. 테스트 버전을 설치하면 업데이트 채널이 자동으로 **테스트**가 됩니다. 설정 → 업데이트에서 **정식**으로 바꾸면 다음 정식 버전부터 정식 버전만 받습니다.
+
+테스트 버전은 최근 10개만 남기고 자동으로 지웁니다.
+
 ## 단축키
 
 | 키 | 동작 |
@@ -66,7 +76,7 @@ git push --follow-tags
 
 태그가 올라가면 `.github/workflows/release.yml`이 Windows에서 설치 파일을 만들어 GitHub Releases에 올립니다. 설치된 앱은 이 Releases를 보고 자동 업데이트합니다.
 
-PR이나 `main` 푸시마다 CI가 검사를 돌리고, Windows 설치 파일을 Actions 아티팩트(`windows-installer`)로 올립니다. 배포 전에 받아서 시험해 볼 수 있습니다.
+그 밖에 어느 브랜치든 push하면 `.github/workflows/beta.yml`이 테스트 버전(pre-release)을 올리고, PR과 `main` 푸시마다 `ci.yml`이 타입 검사·단위 테스트·E2E를 돌립니다.
 
 ### 폴더 구조
 
