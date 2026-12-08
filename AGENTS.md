@@ -22,6 +22,7 @@ src/main/index.ts        앱 시작, 단일 인스턴스, 창 생성, IPC 핸들
 src/main/media.ts        ffprobe 분석, vp-media:// 프로토콜(파일 직접 제공 / FFmpeg 스트림)
 src/main/ffmpeg.ts       ffmpeg/ffprobe 경로(asar.unpacked 보정)와 실행 도우미
 src/main/subtitles.ts    외부 자막 찾기, 내장 자막 추출
+src/main/thumbnails.ts   탐색 바 미리보기 썸네일 (FFmpeg로 키프레임 한 장을 JPEG로)
 src/main/store.ts        settings.json, resume.json (userData 폴더)
 src/main/updater.ts      자동 업데이트
 src/preload/index.ts     window.api 정의 (renderer가 쓸 수 있는 유일한 통로)
@@ -32,6 +33,7 @@ src/shared/media-url.ts  vp-media:// URL 생성
 src/renderer/src/App.tsx               화면 전체 상태: 재생목록, 이어보기, 단축키, 드래그앤드롭
 src/renderer/src/hooks/usePlayer.ts    <video> 제어, 재생 방식 전환/대체, 탐색
 src/renderer/src/hooks/useSubtitles.ts 자막 소스 목록, 자동 선택, 싱크
+src/renderer/src/hooks/useSeekPreview.ts 미리보기 요청(한 번에 하나, 시간 구간별 캐시)
 src/renderer/src/lib/subtitles.ts      자막 디코딩(CP949)/파싱 (SMI, SRT, VTT, ASS)
 src/renderer/src/lib/i18n.tsx          번역 사전(ko, en)
 src/renderer/src/components/           Controls, SeekBar, Menu, PlaylistPanel, HelpDialog, SubtitleOverlay, Icons

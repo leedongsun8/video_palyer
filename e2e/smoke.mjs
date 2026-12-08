@@ -116,6 +116,31 @@ async function seekBarTo(fraction) {
   await page.mouse.up()
 }
 
+/** 탐색 바 위 fraction 지점에 마우스를 올리고 미리보기 이미지를 기다린다 */
+async function previewAt(fraction, previousSrc = null) {
+  const bar = await page.locator('.seekbar').boundingBox()
+  await page.mouse.move(bar.x + bar.width * fraction, bar.y + bar.height / 2, { steps: 10 })
+  await page
+    .waitForFunction(
+      (prev) => {
+        const img = document.querySelector('.seekbar-preview img')
+        return img && img.complete && img.naturalWidth > 0 && img.src !== prev
+      },
+      previousSrc,
+      { timeout: 5000 }
+    )
+    .catch(() => undefined)
+  return page.evaluate(() => {
+    const img = document.querySelector('.seekbar-preview img')
+    return {
+      card: !!document.querySelector('.seekbar-preview'),
+      src: img?.src ?? null,
+      w: img?.naturalWidth ?? 0,
+      time: document.querySelector('.seekbar-preview-time')?.textContent ?? null
+    }
+  })
+}
+
 try {
   // 1) MP4 + 외부 SMI 자막
   let s = await waitFor((s) => playing(s) && s.sub)
@@ -185,6 +210,14 @@ try {
   check('AVI(MPEG-4) 실시간 변환 재생', playing(s) && (await srcParam('mode')) === 'transcode' && s.w === 640, s)
   await shot('06-avi')
 
+  // 탐색 바 미리보기 썸네일 (변환 재생 파일에서도 동작해야 함)
+  const p1 = await previewAt(0.25)
+  check('탐색 바 미리보기 썸네일 표시', p1.w === 320 && p1.time === '00:11', p1)
+  await shot('06b-seek-preview')
+  const p2 = await previewAt(0.75, p1.src)
+  check('마우스를 옮기면 미리보기 갱신', p2.w === 320 && p2.src !== p1.src && p2.time === '00:33', p2)
+  await page.mouse.move(640, 300, { steps: 5 })
+
   // 5) HEVC → 하드웨어 디코딩이 없으면 변환으로 대체
   await page.keyboard.press('PageDown')
   s = await waitFor((s) => s.title === '04 HEVC.mkv' && playing(s) && s.w > 0, 30000)
@@ -196,6 +229,8 @@ try {
   await page.keyboard.press('PageDown')
   s = await waitFor((s) => s.title === '05 음악.mp3' && playing(s))
   check('MP3 재생', playing(s) && s.src.startsWith('vp-media://direct'), s)
+  const p3 = await previewAt(0.5)
+  check('음악 파일은 썸네일 없이 시간만 표시', !p3.card && p3.src === null, p3)
   await shot('08-mp3')
 
   // 7) 이어보기
