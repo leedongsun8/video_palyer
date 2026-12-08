@@ -22,7 +22,8 @@ win:
     - target: nsis
       arch: [x64]
   icon: build/icon.png
-  artifactName: ${productName}-Setup-${version}.${ext}
+  # GitHub는 업로드 파일 이름의 공백을 바꿔버려 업데이트 링크가 깨지므로 공백 없이
+  artifactName: VideoPlayer-Setup-${version}.${ext}
 
 nsis:
   oneClick: false

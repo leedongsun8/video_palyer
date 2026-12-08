@@ -21,18 +21,3 @@ jobs:
       - name: E2E
         run: xvfb-run -a npm run test:e2e
 
-  windows-installer:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run dist:win
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-installer
-          path: release/*/*.exe
-          retention-days: 14
