@@ -16,6 +16,8 @@ export const IPC = {
   setFullscreen: 'window:set-fullscreen',
   isFullscreen: 'window:is-fullscreen',
   setTitle: 'window:set-title',
+  startWindowDrag: 'window:drag-start',
+  endWindowDrag: 'window:drag-end',
   getVersion: 'app:get-version',
   takePendingFiles: 'app:take-pending-files',
   checkForUpdates: 'update:check',
