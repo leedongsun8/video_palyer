@@ -1,23 +1,34 @@
 import { useRef, useState, type PointerEvent } from 'react'
 import { clamp, formatTime } from '../lib/format'
 
+const PREVIEW_WIDTH = 176
+
+export interface SeekPreview {
+  url: string | null
+  /** 영상 가로/세로 비율 */
+  aspect: number
+  request: (time: number | null) => void
+}
+
 interface Props {
   currentTime: number
   duration: number
   bufferedEnd: number
   onSeek: (time: number) => void
+  /** 영상이 없는 파일(음악)은 넘기지 않는다 */
+  preview?: SeekPreview
 }
 
-export function SeekBar({ currentTime, duration, bufferedEnd, onSeek }: Props) {
+export function SeekBar({ currentTime, duration, bufferedEnd, onSeek, preview }: Props) {
   const ref = useRef<HTMLDivElement>(null)
-  const [hover, setHover] = useState<{ x: number; fraction: number } | null>(null)
+  const [hover, setHover] = useState<{ x: number; fraction: number; width: number } | null>(null)
   const [dragTime, setDragTime] = useState<number | null>(null)
 
-  const timeAt = (clientX: number): { x: number; fraction: number; time: number } => {
+  const timeAt = (clientX: number) => {
     const rect = ref.current!.getBoundingClientRect()
     const x = clamp(clientX - rect.left, 0, rect.width)
     const fraction = rect.width > 0 ? x / rect.width : 0
-    return { x, fraction, time: fraction * duration }
+    return { x, fraction, width: rect.width, time: fraction * duration }
   }
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>): void => {
@@ -29,6 +40,7 @@ export function SeekBar({ currentTime, duration, bufferedEnd, onSeek }: Props) {
     const pos = timeAt(e.clientX)
     setHover(pos)
     if (dragTime !== null) setDragTime(pos.time)
+    preview?.request(pos.time)
   }
   const onPointerUp = (e: PointerEvent<HTMLDivElement>): void => {
     if (dragTime === null) return
@@ -36,10 +48,23 @@ export function SeekBar({ currentTime, duration, bufferedEnd, onSeek }: Props) {
     onSeek(timeAt(e.clientX).time)
     setDragTime(null)
   }
+  const onPointerLeave = (): void => {
+    setHover(null)
+    preview?.request(null)
+  }
 
   const shown = dragTime ?? currentTime
   const pct = duration > 0 ? (shown / duration) * 100 : 0
   const bufPct = duration > 0 ? clamp((bufferedEnd / duration) * 100, 0, 100) : 0
+
+  const label = hover ? formatTime(dragTime ?? hover.fraction * duration) : ''
+  const previewHeight = preview ? Math.round(PREVIEW_WIDTH / clamp(preview.aspect || 16 / 9, 0.5, 3)) : 0
+  // 미리보기 카드가 탐색 바 밖으로 나가지 않도록
+  const cardLeft = hover
+    ? preview
+      ? clamp(hover.x, PREVIEW_WIDTH / 2 + 2, Math.max(PREVIEW_WIDTH / 2 + 2, hover.width - PREVIEW_WIDTH / 2 - 2))
+      : hover.x
+    : 0
 
   return (
     <div
@@ -48,18 +73,29 @@ export function SeekBar({ currentTime, duration, bufferedEnd, onSeek }: Props) {
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerLeave={() => setHover(null)}
+      onPointerLeave={onPointerLeave}
     >
       <div className="seekbar-track">
         <div className="seekbar-buffered" style={{ width: `${bufPct}%` }} />
         <div className="seekbar-progress" style={{ width: `${pct}%` }} />
         <div className="seekbar-thumb" style={{ left: `${pct}%` }} />
       </div>
-      {hover && duration > 0 && (
-        <div className="seekbar-tooltip" style={{ left: hover.x }}>
-          {formatTime(dragTime ?? hover.fraction * duration)}
-        </div>
-      )}
+      {hover && duration > 0 &&
+        (preview ? (
+          <div className="seekbar-preview" style={{ left: cardLeft }}>
+            <div
+              className="seekbar-preview-frame"
+              style={{ width: PREVIEW_WIDTH, height: previewHeight }}
+            >
+              {preview.url && <img src={preview.url} alt="" draggable={false} />}
+            </div>
+            <div className="seekbar-preview-time">{label}</div>
+          </div>
+        ) : (
+          <div className="seekbar-tooltip" style={{ left: cardLeft }}>
+            {label}
+          </div>
+        ))}
     </div>
   )
 }
