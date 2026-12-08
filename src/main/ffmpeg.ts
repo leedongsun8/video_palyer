@@ -10,28 +10,34 @@ function unpacked(p: string): string {
 export const FFMPEG_PATH = unpacked(ffmpegStatic as unknown as string)
 export const FFPROBE_PATH = unpacked(ffprobeStatic.path)
 
-export function runFfprobe(args: string[]): Promise<string> {
-  return collect(FFPROBE_PATH, args)
+export async function runFfprobe(args: string[]): Promise<string> {
+  return (await collect(FFPROBE_PATH, args)).toString('utf8')
 }
 
-export function runFfmpeg(args: string[]): Promise<string> {
-  return collect(FFMPEG_PATH, args)
+export async function runFfmpeg(args: string[]): Promise<string> {
+  return (await collect(FFMPEG_PATH, args)).toString('utf8')
+}
+
+export function runFfmpegBinary(args: string[], timeoutMs?: number): Promise<Buffer> {
+  return collect(FFMPEG_PATH, args, timeoutMs)
 }
 
 export function spawnFfmpeg(args: string[]): ChildProcessWithoutNullStreams {
   return spawn(FFMPEG_PATH, args, { windowsHide: true })
 }
 
-function collect(bin: string, args: string[]): Promise<string> {
+function collect(bin: string, args: string[], timeoutMs?: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const proc = spawn(bin, args, { windowsHide: true })
     const out: Buffer[] = []
     const err: Buffer[] = []
+    const timer = timeoutMs ? setTimeout(() => proc.kill('SIGKILL'), timeoutMs) : null
     proc.stdout.on('data', (d: Buffer) => out.push(d))
     proc.stderr.on('data', (d: Buffer) => err.push(d))
     proc.on('error', reject)
     proc.on('close', (code) => {
-      if (code === 0) resolve(Buffer.concat(out).toString('utf8'))
+      if (timer) clearTimeout(timer)
+      if (code === 0) resolve(Buffer.concat(out))
       else reject(new Error(Buffer.concat(err).toString('utf8').slice(-2000) || `exit ${code}`))
     })
   })

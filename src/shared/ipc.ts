@@ -4,6 +4,7 @@ export const IPC = {
   openSubtitleDialog: 'dialog:open-subtitle',
   expandPaths: 'fs:expand-paths',
   probe: 'media:probe',
+  thumbnail: 'media:thumbnail',
   readSubtitle: 'subtitle:read',
   findSubtitle: 'subtitle:find-external',
   extractSubtitle: 'subtitle:extract-embedded',
