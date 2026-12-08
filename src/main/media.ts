@@ -1,0 +1,227 @@
+import { createReadStream, promises as fs } from 'node:fs'
+import { basename } from 'node:path'
+import { Readable } from 'node:stream'
+import type { ChildProcessWithoutNullStreams } from 'node:child_process'
+import { protocol } from 'electron'
+import { MEDIA_SCHEME } from '@shared/ipc'
+import { decidePlaybackMode } from '@shared/formats'
+import type { MediaInfo, PlaybackMode } from '@shared/types'
+import { runFfprobe, spawnFfmpeg } from './ffmpeg'
+
+const TEXT_SUBTITLE_CODECS = ['subrip', 'srt', 'ass', 'ssa', 'webvtt', 'mov_text', 'text']
+
+interface ProbeStream {
+  codec_type: string
+  codec_name?: string
+  width?: number
+  height?: number
+  channels?: number
+  disposition?: { attached_pic?: number }
+  tags?: { language?: string; title?: string }
+}
+
+export async function probeMedia(path: string): Promise<MediaInfo> {
+  const json = await runFfprobe([
+    '-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', path
+  ])
+  const data = JSON.parse(json) as {
+    format?: { format_name?: string; duration?: string }
+    streams?: ProbeStream[]
+  }
+  const streams = data.streams ?? []
+  // 앨범아트(attached_pic)는 영상으로 취급하지 않는다
+  const video = streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic)
+  const audios = streams.filter((s) => s.codec_type === 'audio')
+  const subs = streams.filter((s) => s.codec_type === 'subtitle')
+  const container = data.format?.format_name ?? ''
+
+  return {
+    path,
+    name: basename(path),
+    duration: Number(data.format?.duration) || 0,
+    container,
+    videoCodec: video?.codec_name,
+    width: video?.width,
+    height: video?.height,
+    audioTracks: audios.map((s, index) => ({
+      index,
+      codec: s.codec_name ?? 'unknown',
+      language: s.tags?.language,
+      title: s.tags?.title,
+      channels: s.channels
+    })),
+    subtitleTracks: subs.map((s, index) => ({
+      index,
+      codec: s.codec_name ?? 'unknown',
+      language: s.tags?.language,
+      title: s.tags?.title,
+      extractable: TEXT_SUBTITLE_CODECS.includes(s.codec_name ?? '')
+    })),
+    mode: decidePlaybackMode({
+      container,
+      videoCodec: video?.codec_name,
+      audioCodec: audios[0]?.codec_name
+    })
+  }
+}
+
+export function registerMediaScheme(): void {
+  protocol.registerSchemesAsPrivileged([
+    {
+      scheme: MEDIA_SCHEME,
+      privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true }
+    }
+  ])
+}
+
+/** 한 번에 하나의 변환 스트림만 유지한다 (탐색하면 이전 ffmpeg는 종료) */
+let activeProc: ChildProcessWithoutNullStreams | null = null
+
+export function killActiveStream(): void {
+  if (activeProc && activeProc.exitCode === null) activeProc.kill('SIGKILL')
+  activeProc = null
+}
+
+export function handleMediaProtocol(): void {
+  protocol.handle(MEDIA_SCHEME, async (request) => {
+    const url = new URL(request.url)
+    const path = url.searchParams.get('path')
+    if (!path) return new Response('missing path', { status: 400 })
+    try {
+      if (url.host === 'direct') return await serveFile(path, request.headers.get('range'))
+      if (url.host === 'stream') {
+        const mode = (url.searchParams.get('mode') ?? 'transcode') as PlaybackMode
+        const start = Number(url.searchParams.get('start')) || 0
+        const audio = Number(url.searchParams.get('audio')) || 0
+        return serveStream(path, mode, start, audio)
+      }
+      return new Response('not found', { status: 404 })
+    } catch (e) {
+      return new Response(String(e), { status: 500 })
+    }
+  })
+}
+
+const MIME: Record<string, string> = {
+  mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm',
+  mkv: 'video/webm', ogv: 'video/ogg', ogg: 'audio/ogg', opus: 'audio/ogg',
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', wav: 'audio/wav'
+}
+
+async function serveFile(path: string, range: string | null): Promise<Response> {
+  const { size } = await fs.stat(path)
+  const ext = path.split('.').pop()?.toLowerCase() ?? ''
+  const headers: Record<string, string> = {
+    'Content-Type': MIME[ext] ?? 'application/octet-stream',
+    'Accept-Ranges': 'bytes'
+  }
+  const m = range ? /bytes=(\d*)-(\d*)/.exec(range) : null
+  if (!m || (m[1] === '' && m[2] === '')) {
+    headers['Content-Length'] = String(size)
+    return new Response(toWeb(createReadStream(path)), { status: 200, headers })
+  }
+  let start: number
+  let end: number
+  if (m[1] === '') {
+    start = Math.max(0, size - Number(m[2]))
+    end = size - 1
+  } else {
+    start = Number(m[1])
+    end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1
+  }
+  if (start >= size || start > end) {
+    return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } })
+  }
+  headers['Content-Range'] = `bytes ${start}-${end}/${size}`
+  headers['Content-Length'] = String(end - start + 1)
+  return new Response(toWeb(createReadStream(path, { start, end })), { status: 206, headers })
+}
+
+export function buildStreamArgs(
+  path: string,
+  mode: PlaybackMode,
+  start: number,
+  audio: number,
+  videoCodec?: string
+): string[] {
+  const args = ['-hide_banner', '-loglevel', 'error', '-nostdin']
+  if (start > 0) args.push('-ss', start.toFixed(3))
+  args.push('-i', path, '-map', '0:V:0?', '-map', `0:a:${audio}?`, '-sn', '-dn')
+  if (mode === 'remux') {
+    args.push('-c:v', 'copy')
+    // Chromium은 MP4 안의 HEVC를 hvc1 태그로만 인식한다
+    if (videoCodec === 'hevc') args.push('-tag:v', 'hvc1')
+  } else {
+    // 실시간 변환이 가능하도록 1080p로 제한하고 빠른 프리셋 사용
+    args.push(
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p',
+      '-vf', "scale=-2:'min(1080,ih)'"
+    )
+  }
+  args.push(
+    '-c:a', 'aac', '-b:a', '192k', '-ac', '2',
+    '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
+    '-f', 'mp4', 'pipe:1'
+  )
+  return args
+}
+
+async function serveStream(
+  path: string,
+  mode: PlaybackMode,
+  start: number,
+  audio: number
+): Promise<Response> {
+  killActiveStream()
+  const info = await getMediaInfo(path)
+  const proc = spawnFfmpeg(buildStreamArgs(path, mode, start, audio, info.videoCodec))
+  activeProc = proc
+  proc.stderr.on('data', (d: Buffer) => console.error('[ffmpeg]', d.toString().trim()))
+  proc.stdout.on('error', () => undefined)
+
+  // remux는 실시간보다 훨씬 빠르므로, 소비 속도에 맞춰 stdout을 멈췄다 재개한다
+  const body = new ReadableStream<Uint8Array>(
+    {
+      start(controller) {
+        proc.stdout.on('data', (chunk: Buffer) => {
+          try {
+            controller.enqueue(new Uint8Array(chunk))
+            if ((controller.desiredSize ?? 1) <= 0) proc.stdout.pause()
+          } catch {
+            proc.kill('SIGKILL')
+          }
+        })
+        proc.on('close', () => {
+          try {
+            controller.close()
+          } catch {
+            /* 이미 취소됨 */
+          }
+        })
+      },
+      pull() {
+        proc.stdout.resume()
+      },
+      cancel() {
+        proc.kill('SIGKILL')
+      }
+    },
+    new ByteLengthQueuingStrategy({ highWaterMark: 8 * 1024 * 1024 })
+  )
+  return new Response(body, { status: 200, headers: { 'Content-Type': 'video/mp4' } })
+}
+
+const infoCache = new Map<string, MediaInfo>()
+
+export async function getMediaInfo(path: string): Promise<MediaInfo> {
+  const cached = infoCache.get(path)
+  if (cached) return cached
+  const info = await probeMedia(path)
+  if (infoCache.size > 50) infoCache.clear()
+  infoCache.set(path, info)
+  return info
+}
+
+function toWeb(stream: Readable): ReadableStream<Uint8Array> {
+  return Readable.toWeb(stream) as unknown as ReadableStream<Uint8Array>
+}

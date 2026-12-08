@@ -1,0 +1,56 @@
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { IPC } from '@shared/ipc'
+import type {
+  MediaInfo,
+  ResumeEntry,
+  Settings,
+  UpdateStatus
+} from '@shared/types'
+
+function subscribe<T>(channel: string, cb: (value: T) => void): () => void {
+  const listener = (_e: unknown, value: T): void => cb(value)
+  ipcRenderer.on(channel, listener)
+  return () => ipcRenderer.removeListener(channel, listener)
+}
+
+/** renderer가 사용할 수 있는 기능 전체. renderer는 Node/Electron에 직접 접근하지 않는다. */
+const api = {
+  openFilesDialog: (): Promise<string[]> => ipcRenderer.invoke(IPC.openFilesDialog),
+  openSubtitleDialog: (): Promise<string | null> => ipcRenderer.invoke(IPC.openSubtitleDialog),
+  expandPaths: (paths: string[]): Promise<string[]> => ipcRenderer.invoke(IPC.expandPaths, paths),
+  getPathForFile: (file: File): string => webUtils.getPathForFile(file),
+
+  probe: (path: string): Promise<MediaInfo> => ipcRenderer.invoke(IPC.probe, path),
+
+  readSubtitle: (path: string): Promise<Uint8Array> => ipcRenderer.invoke(IPC.readSubtitle, path),
+  findSubtitles: (videoPath: string): Promise<string[]> =>
+    ipcRenderer.invoke(IPC.findSubtitle, videoPath),
+  extractSubtitle: (path: string, index: number): Promise<string> =>
+    ipcRenderer.invoke(IPC.extractSubtitle, path, index),
+
+  getSettings: (): Promise<Settings> => ipcRenderer.invoke(IPC.getSettings),
+  setSettings: (patch: Partial<Settings>): Promise<Settings> =>
+    ipcRenderer.invoke(IPC.setSettings, patch),
+
+  getResume: (path: string): Promise<ResumeEntry | null> => ipcRenderer.invoke(IPC.getResume, path),
+  setResume: (path: string, position: number, duration: number): Promise<void> =>
+    ipcRenderer.invoke(IPC.setResume, path, position, duration),
+  clearResume: (path: string): Promise<void> => ipcRenderer.invoke(IPC.clearResume, path),
+
+  setFullscreen: (value: boolean): Promise<void> => ipcRenderer.invoke(IPC.setFullscreen, value),
+  isFullscreen: (): Promise<boolean> => ipcRenderer.invoke(IPC.isFullscreen),
+  setTitle: (title: string): Promise<void> => ipcRenderer.invoke(IPC.setTitle, title),
+  getVersion: (): Promise<string> => ipcRenderer.invoke(IPC.getVersion),
+  takePendingFiles: (): Promise<string[]> => ipcRenderer.invoke(IPC.takePendingFiles),
+
+  checkForUpdates: (): Promise<UpdateStatus> => ipcRenderer.invoke(IPC.checkForUpdates),
+  installUpdate: (): Promise<void> => ipcRenderer.invoke(IPC.installUpdate),
+
+  onOpenFiles: (cb: (paths: string[]) => void) => subscribe(IPC.onOpenFiles, cb),
+  onFullscreenChange: (cb: (value: boolean) => void) => subscribe(IPC.onFullscreenChange, cb),
+  onUpdateStatus: (cb: (status: UpdateStatus) => void) => subscribe(IPC.onUpdateStatus, cb)
+}
+
+export type PlayerApi = typeof api
+
+contextBridge.exposeInMainWorld('api', api)
