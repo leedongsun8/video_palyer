@@ -133,6 +133,20 @@ button:disabled {
   background: radial-gradient(circle at 50% 45%, #15181f, #000 70%);
 }
 
+.empty-logo {
+  width: 96px;
+  height: 96px;
+  filter: drop-shadow(0 10px 30px rgba(91, 63, 168, 0.45));
+}
+
+.empty-title {
+  margin: 0 0 14px;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text);
+}
+
 .open-btn {
   display: flex;
   align-items: center;

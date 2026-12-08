@@ -3,6 +3,7 @@ import { isSubtitlePath } from '@shared/formats'
 import type { RepeatMode, Settings, UpdateStatus } from '@shared/types'
 import { Controls, SPEEDS } from './components/Controls'
 import { HelpDialog } from './components/HelpDialog'
+import logo from '../../../build/icon.png'
 import { FolderOpenIcon } from './components/Icons'
 import { PlaylistPanel, type PlaylistItem } from './components/PlaylistPanel'
 import { SubtitleOverlay } from './components/SubtitleOverlay'
@@ -443,6 +444,8 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
 
           {!player.info && !player.loading && (
             <div className="empty" onClick={(e) => e.stopPropagation()}>
+              <img className="empty-logo" src={logo} alt="" draggable={false} />
+              <h1 className="empty-title">{t('appName')}</h1>
               <button className="open-btn" onClick={() => void openFiles()}>
                 <FolderOpenIcon size={26} />
                 {t('openFiles')}

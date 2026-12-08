@@ -2,7 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react'
 import type { Language } from '@shared/types'
 
 const ko = {
-  appName: '비디오 플레이어',
+  appName: '현자',
   openFiles: '파일 열기',
   dropHint: '동영상 파일이나 폴더를 여기에 끌어다 놓으세요',
   shortcutsHint: '단축키 보기: F1',
@@ -88,7 +88,7 @@ type Dict = typeof ko
 export type TKey = keyof Dict
 
 const en: Dict = {
-  appName: 'Video Player',
+  appName: 'Sage',
   openFiles: 'Open files',
   dropHint: 'Drop video files or folders here',
   shortcutsHint: 'Shortcuts: F1',
