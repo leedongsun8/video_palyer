@@ -10,6 +10,7 @@ import { SubtitleOverlay } from './components/SubtitleOverlay'
 import { usePlayer } from './hooks/usePlayer'
 import { useSubtitles } from './hooks/useSubtitles'
 import { useStagePointer } from './hooks/useStagePointer'
+import { useVideoZoom } from './hooks/useVideoZoom'
 import { clamp, fileName, formatTime } from './lib/format'
 import { I18nProvider, systemLanguage, useT } from './lib/i18n'
 
@@ -44,6 +45,7 @@ let nextId = 0
 function PlayerApp({ settings, setSettings }: PlayerAppProps) {
   const t = useT()
   const videoRef = useRef<HTMLVideoElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
   const [items, setItems] = useState<PlaylistItem[]>([])
   const [currentIndex, setCurrentIndex] = useState(-1)
   const [fullscreen, setFullscreen] = useState(false)
@@ -379,6 +381,16 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
         if (ctrl) void openFiles()
         else handled = false
         break
+      case '+':
+      case '=':
+        zoomBy(1.25)
+        break
+      case '-':
+        zoomBy(0.8)
+        break
+      case '0':
+        resetZoom()
+        break
       case 'F1':
       case '?':
         setHelpOpen(true)
@@ -399,9 +411,55 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const stagePointer = useStagePointer(() => {
-    if (player.info) player.togglePlay()
-  }, toggleFullscreen)
+  // ---------- 화면 확대 / 끌기 ----------
+  const zoom = useVideoZoom(stageRef, videoRef, !!player.info?.videoCodec, player.info?.path)
+  const showZoom = (scale: number): void => showOsd(t('zoomValue', { value: Math.round(scale * 100) }))
+  const zoomBy = (factor: number): void => {
+    const before = zoom.zoom.scale
+    const after = zoom.zoomCenter(factor).scale
+    if (after !== before) showZoom(after)
+  }
+  const resetZoom = (): void => {
+    if (zoom.isZoomed()) showZoom(zoom.reset().scale)
+  }
+
+  const stagePointer = useStagePointer({
+    onClick: () => {
+      if (player.info) player.togglePlay()
+    },
+    onDoubleClick: toggleFullscreen,
+    onMiddleClick: resetZoom,
+    canPan: zoom.isZoomed,
+    onPan: zoom.pan
+  })
+
+  const wheelHandler = (e: WheelEvent): void => {
+    const target = e.target as Element
+    // 메뉴·대화상자 안에서는 목록 스크롤
+    if (target.closest('.menu, .modal')) return
+    e.preventDefault()
+    const up = e.deltaY < 0
+    // 조작 막대 위나 Ctrl+휠, 확대할 영상이 없을 때는 볼륨
+    if (e.ctrlKey || target.closest('.controls') || !player.info?.videoCodec) {
+      changeVolume(settingsRef.current.volume + (up ? 0.05 : -0.05), true)
+      return
+    }
+    const delta = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY
+    const factor = Math.min(2, Math.max(0.5, Math.exp(-delta * 0.0015)))
+    const before = zoom.zoom.scale
+    const after = zoom.zoomAtPoint(factor, e.clientX, e.clientY).scale
+    if (after !== before) showZoom(after)
+  }
+  const wheelHandlerRef = useRef(wheelHandler)
+  wheelHandlerRef.current = wheelHandler
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!stage) return
+    // React의 onWheel은 passive라 기본 동작(Ctrl+휠 페이지 확대)을 막을 수 없다
+    const onWheel = (e: WheelEvent): void => wheelHandlerRef.current(e)
+    stage.addEventListener('wheel', onWheel, { passive: false })
+    return () => stage.removeEventListener('wheel', onWheel)
+  }, [])
 
   // ---------- 드래그 앤 드롭 ----------
   const onDrop = (e: DragEvent): void => {
@@ -434,11 +492,11 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
 
       <div className="main">
         <div
-          className="stage"
-          {...stagePointer}
-          onWheel={(e) => changeVolume(settingsRef.current.volume + (e.deltaY < 0 ? 0.05 : -0.05), true)}
+          ref={stageRef}
+          className={`stage${zoom.zoomed ? ' zoomed' : ''}${stagePointer.panning ? ' panning' : ''}`}
+          {...stagePointer.handlers}
         >
-          <video ref={videoRef} className="video" playsInline />
+          <video ref={videoRef} className="video" style={zoom.style} playsInline />
 
           {isAudioOnly && (
             <div className="audio-only">

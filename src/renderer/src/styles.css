@@ -98,6 +98,14 @@ button:disabled {
   overflow: hidden;
 }
 
+.stage.zoomed {
+  cursor: grab;
+}
+
+.stage.panning {
+  cursor: grabbing;
+}
+
 .video {
   position: absolute;
   inset: 0;
