@@ -17,6 +17,7 @@
     "release:win": "npm run build && electron-builder --win --publish always",
     "test:e2e": "node e2e/smoke.mjs",
     "test:e2e:mouse": "node e2e/mouse.mjs",
+    "test:e2e:playlist": "node e2e/playlist.mjs",
     "icon": "electron scripts/render-icon.cjs --no-sandbox"
   },
   "dependencies": {

@@ -1,14 +1,16 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 
 interface MenuProps {
   title?: string
   onClose: () => void
   children: ReactNode
   align?: 'left' | 'right'
+  /** 오른쪽 클릭 메뉴처럼 원하는 자리에 띄울 때 */
+  style?: CSSProperties
 }
 
 /** 컨트롤 버튼 위로 뜨는 팝업 메뉴. 바깥을 누르거나 Esc를 누르면 닫힌다. */
-export function Menu({ title, onClose, children, align = 'right' }: MenuProps) {
+export function Menu({ title, onClose, children, align = 'right', style }: MenuProps) {
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -32,7 +34,12 @@ export function Menu({ title, onClose, children, align = 'right' }: MenuProps) {
   }, [onClose])
 
   return (
-    <div ref={ref} className={`menu menu-${align}`} onMouseDown={(e) => e.stopPropagation()}>
+    <div
+      ref={ref}
+      className={`menu menu-${align}`}
+      style={style}
+      onMouseDown={(e) => e.stopPropagation()}
+    >
       {title && <div className="menu-title">{title}</div>}
       {children}
     </div>

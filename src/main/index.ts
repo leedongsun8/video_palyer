@@ -9,13 +9,17 @@ import { getThumbnail } from './thumbnails'
 import { extractEmbeddedSubtitle, findExternalSubtitles, readSubtitleBytes } from './subtitles'
 import {
   clearResume,
+  clearSeen,
   flushStore,
   getResume,
+  getSeen,
   getSettings,
   initStore,
+  markSeen,
   setResume,
   setSettings
 } from './store'
+import { trashMedia } from './trash'
 import { applyUpdateChannel, checkForUpdates, initUpdater, installUpdate } from './updater'
 import { endWindowDrag, startWindowDrag } from './windowDrag'
 
@@ -145,6 +149,11 @@ if (!app.requestSingleInstanceLock()) {
       setResume(path, { position, duration })
     )
     ipcMain.handle(IPC.clearResume, (_e, path: string) => clearResume(path))
+    ipcMain.handle(IPC.getSeen, (_e, paths: string[]) => getSeen(paths))
+    ipcMain.handle(IPC.markSeen, (_e, path: string) => markSeen(path))
+    ipcMain.handle(IPC.clearSeen, (_e, paths: string[]) => clearSeen(paths))
+    ipcMain.handle(IPC.trashMedia, (_e, path: string) => trashMedia(path))
+    ipcMain.handle(IPC.showInFolder, (_e, path: string) => shell.showItemInFolder(path))
     ipcMain.handle(IPC.setFullscreen, (_e, value: boolean) => win().setFullScreen(value))
     ipcMain.handle(IPC.isFullscreen, () => win().isFullScreen())
     ipcMain.handle(IPC.setTitle, (_e, title: string) => win().setTitle(title))

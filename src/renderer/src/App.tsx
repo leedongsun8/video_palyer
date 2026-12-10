@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { isSubtitlePath } from '@shared/formats'
-import type { RepeatMode, Settings, UpdateStatus } from '@shared/types'
+import type { RepeatMode, Settings, ShuffleMode, UpdateStatus } from '@shared/types'
 import { Controls, SPEEDS } from './components/Controls'
+import { DeleteDialog } from './components/DeleteDialog'
 import { HelpDialog } from './components/HelpDialog'
 import logo from '../../../build/icon.png'
 import { FolderOpenIcon } from './components/Icons'
@@ -13,6 +14,7 @@ import { useStagePointer } from './hooks/useStagePointer'
 import { useVideoZoom } from './hooks/useVideoZoom'
 import { clamp, fileName, formatTime } from './lib/format'
 import { I18nProvider, systemLanguage, useT } from './lib/i18n'
+import { SHUFFLE_ORDER, pickShuffle } from './lib/shuffle'
 
 const HIDE_CONTROLS_MS = 2500
 const SAVE_RESUME_MS = 5000
@@ -122,13 +124,32 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
   }, [])
 
   // ---------- 재생목록 ----------
+  /** 랜덤 재생 중 "이전"으로 돌아갈 수 있도록 본 순서를 기억한다(항목 id) */
+  const historyRef = useRef<string[]>([])
+
+  const setItemsSeen = useCallback((ids: Set<string> | 'all', seen: boolean) => {
+    const next = itemsRef.current.map((it) =>
+      (ids === 'all' || ids.has(it.id)) && it.seen !== seen ? { ...it, seen } : it
+    )
+    itemsRef.current = next
+    setItems(next)
+  }, [])
+
   const playIndex = useCallback(
-    async (index: number) => {
+    async (index: number, fromHistory = false) => {
       const item = itemsRef.current[index]
       if (!item) return
       saveResumeRef.current()
+      const prev = itemsRef.current[indexRef.current]
+      if (!fromHistory && prev && prev.id !== item.id) {
+        historyRef.current = [...historyRef.current, prev.id].slice(-200)
+      }
+      indexRef.current = index
       setCurrentIndex(index)
       setResumeToast(null)
+      // 랜덤(안 본 것만)에서는 열기만 해도 본 것으로 친다
+      void window.api.markSeen(item.path)
+      if (!item.seen) setItemsSeen(new Set([item.id]), true)
       const saved = await window.api.getResume(item.path)
       const start =
         saved && saved.position > RESUME_MARGIN && saved.position < saved.duration - RESUME_MARGIN
@@ -137,7 +158,27 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
       const info = await player.load(item.path, start)
       if (info && start > 0) setResumeToast(start)
     },
-    [player]
+    [player, setItemsSeen]
+  )
+
+  /** 랜덤 재생이 켜져 있으면 candidates 중 하나를 골라 재생하고 true를 돌려준다 */
+  const playShuffled = useCallback(
+    async (candidates: number[]): Promise<boolean> => {
+      const mode = settingsRef.current.shuffle
+      if (mode === 'off') return false
+      const list = itemsRef.current
+      const pick = pickShuffle(candidates, (i) => list[i].seen, indexRef.current, mode)
+      if (!pick) return false
+      if (pick.restarted) {
+        const ids = new Set(candidates.map((i) => list[i].id))
+        await window.api.clearSeen(candidates.map((i) => list[i].path))
+        setItemsSeen(ids, false)
+        showOsd(t('allSeenRestart'))
+      }
+      void playIndex(pick.index)
+      return true
+    },
+    [playIndex, setItemsSeen, showOsd, t]
   )
 
   const addPaths = useCallback(
@@ -149,14 +190,25 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
       }
       const media = await window.api.expandPaths(paths)
       if (media.length === 0) return
-      const added = media.map((path) => ({ id: String(nextId++), path, name: fileName(path) }))
+      const seen = await window.api.getSeen(media)
+      const added = media.map((path, i) => ({
+        id: String(nextId++),
+        path,
+        name: fileName(path),
+        seen: seen[i] ?? false
+      }))
       const startIndex = itemsRef.current.length
       const next = [...itemsRef.current, ...added]
       itemsRef.current = next
       setItems(next)
-      if (playFirstAdded || indexRef.current === -1) void playIndex(startIndex)
+      if (playFirstAdded || indexRef.current === -1) {
+        // 폴더나 여러 파일을 열었으면 랜덤 재생 설정에 따라 그중에서 고른다
+        const addedIndexes = added.map((_, i) => startIndex + i)
+        if (added.length > 1 && (await playShuffled(addedIndexes))) return
+        void playIndex(startIndex)
+      }
     },
-    [playIndex, subs]
+    [playIndex, playShuffled, subs]
   )
 
   const openFiles = useCallback(async () => {
@@ -169,48 +221,76 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
     if (path) subs.addFile(path)
   }, [subs])
 
+  /** 목록에서만 뺀다. 지금 보던 것이었으면 재생을 멈춘다 */
   const removeItem = useCallback(
     (index: number) => {
+      const removed = itemsRef.current[index]
+      if (!removed) return
       const next = itemsRef.current.filter((_, i) => i !== index)
       itemsRef.current = next
       setItems(next)
+      historyRef.current = historyRef.current.filter((id) => id !== removed.id)
       const cur = indexRef.current
-      if (index < cur) setCurrentIndex(cur - 1)
-      else if (index === cur) {
+      if (index < cur) {
+        indexRef.current = cur - 1
+        setCurrentIndex(cur - 1)
+      } else if (index === cur) {
         saveResumeRef.current()
         player.unload()
+        indexRef.current = -1
         setCurrentIndex(-1)
       }
     },
     [player]
   )
-
   const clearPlaylist = useCallback(() => {
     saveResumeRef.current()
     player.unload()
     itemsRef.current = []
+    historyRef.current = []
     setItems([])
+    indexRef.current = -1
     setCurrentIndex(-1)
   }, [player])
 
-  const hasPrev = currentIndex > 0 || (settings.repeat === 'all' && items.length > 1)
+  const shuffleOn = settings.shuffle !== 'off'
+  const hasPrev =
+    currentIndex > 0 || ((settings.repeat === 'all' || shuffleOn) && items.length > 1)
   const hasNext =
     (currentIndex >= 0 && currentIndex < items.length - 1) ||
-    (settings.repeat === 'all' && items.length > 1)
+    ((settings.repeat === 'all' || shuffleOn) && items.length > 1)
 
   const playNext = useCallback(() => {
+    if (settingsRef.current.shuffle !== 'off') {
+      void playShuffled(itemsRef.current.map((_, i) => i))
+      return
+    }
     const len = itemsRef.current.length
     const cur = indexRef.current
     if (cur < len - 1) void playIndex(cur + 1)
     else if (settingsRef.current.repeat === 'all' && len > 0) void playIndex(0)
-  }, [playIndex])
+  }, [playIndex, playShuffled])
 
   const playPrev = useCallback(() => {
     const len = itemsRef.current.length
     const cur = indexRef.current
     // 3초 이상 재생했으면 이전 파일 대신 처음으로
-    if (player.getTime() > 3) player.seek(0)
-    else if (cur > 0) void playIndex(cur - 1)
+    if (player.getTime() > 3) {
+      player.seek(0)
+      return
+    }
+    if (settingsRef.current.shuffle !== 'off') {
+      while (historyRef.current.length > 0) {
+        const id = historyRef.current[historyRef.current.length - 1]
+        historyRef.current = historyRef.current.slice(0, -1)
+        const index = itemsRef.current.findIndex((it) => it.id === id)
+        if (index >= 0) {
+          void playIndex(index, true)
+          return
+        }
+      }
+    }
+    if (cur > 0) void playIndex(cur - 1)
     else if (settingsRef.current.repeat === 'all' && len > 0) void playIndex(len - 1)
   }, [playIndex, player])
 
@@ -226,6 +306,61 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
     const next = order[(order.indexOf(settingsRef.current.repeat) + 1) % order.length]
     updateSettings({ repeat: next })
   }, [updateSettings])
+
+  const cycleShuffle = useCallback(() => {
+    const next: ShuffleMode =
+      SHUFFLE_ORDER[(SHUFFLE_ORDER.indexOf(settingsRef.current.shuffle) + 1) % SHUFFLE_ORDER.length]
+    updateSettings({ shuffle: next })
+    showOsd(next === 'unseen' ? t('shuffleUnseen') : next === 'random' ? t('shuffleRandom') : t('shuffleOff'))
+  }, [updateSettings, showOsd, t])
+
+  // ---------- 파일 삭제(휴지통) ----------
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string
+    path: string
+    name: string
+    subtitleCount: number
+  } | null>(null)
+  const deleteTargetRef = useRef(deleteTarget)
+  deleteTargetRef.current = deleteTarget
+
+  const requestDelete = useCallback(async (index: number) => {
+    const item = itemsRef.current[index]
+    if (!item) return
+    const subtitles = await window.api.findSubtitles(item.path)
+    setDeleteTarget({ id: item.id, path: item.path, name: item.name, subtitleCount: subtitles.length })
+  }, [])
+
+  const confirmDelete = useCallback(async () => {
+    const target = deleteTargetRef.current
+    if (!target) return
+    deleteTargetRef.current = null
+    setDeleteTarget(null)
+    let index = itemsRef.current.findIndex((it) => it.id === target.id)
+    if (index < 0) return
+    const wasCurrent = index === indexRef.current
+    if (wasCurrent) {
+      // 재생 중인 파일은 잠겨 있으므로 먼저 놓아준다
+      saveResumeRef.current()
+      player.unload()
+    }
+    const result = await window.api.trashMedia(target.path)
+    index = itemsRef.current.findIndex((it) => it.id === target.id)
+    if (!result.ok) {
+      showOsd(t('deleteFailed', { message: result.message }))
+      if (wasCurrent && index >= 0) void playIndex(index, true)
+      return
+    }
+    showOsd(t('deleted', { name: target.name }))
+    if (index < 0) return
+    removeItem(index)
+    if (!wasCurrent) return
+    const list = itemsRef.current
+    if (list.length === 0) return
+    if (await playShuffled(list.map((_, i) => i))) return
+    if (index < list.length) void playIndex(index, true)
+    else if (settingsRef.current.repeat === 'all') void playIndex(0, true)
+  }, [removeItem, player, playIndex, playShuffled, showOsd, t])
 
   // ---------- 볼륨 / 전체화면 ----------
   useEffect(() => {
@@ -292,6 +427,13 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
 
   // ---------- 키보드 ----------
   const keyHandler = (e: KeyboardEvent): void => {
+    if (deleteTargetRef.current) {
+      // 확인 창이 떠 있는 동안 다른 단축키는 막는다(Enter가 전체화면으로 가지 않게)
+      e.preventDefault()
+      if (e.key === 'Enter') void confirmDelete()
+      else if (e.key === 'Escape') setDeleteTarget(null)
+      return
+    }
     if (helpOpen) {
       if (e.key === 'Escape' || e.key === 'F1') {
         e.preventDefault()
@@ -346,6 +488,9 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
         showOsd(t('speedValue', { value: next }))
         break
       }
+      case 'Delete':
+        if (indexRef.current >= 0) void requestDelete(indexRef.current)
+        break
       case 'Backspace':
         player.setRate(1)
         showOsd(t('speedValue', { value: 1 }))
@@ -587,8 +732,15 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
             items={items}
             currentIndex={currentIndex}
             repeat={settings.repeat}
+            shuffle={settings.shuffle}
             onPlay={(i) => void playIndex(i)}
             onRemove={removeItem}
+            onDelete={(i) => void requestDelete(i)}
+            onShowInFolder={(i) => {
+              const item = itemsRef.current[i]
+              if (item) void window.api.showInFolder(item.path)
+            }}
+            onCycleShuffle={cycleShuffle}
             onAdd={() =>
               void window.api.openFilesDialog().then((p) => {
                 if (p.length) void addPaths(p, false)
@@ -602,6 +754,14 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
 
       {dragOver && <div className="drop-overlay">{t('dropHint')}</div>}
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+      {deleteTarget && (
+        <DeleteDialog
+          name={deleteTarget.name}
+          subtitleCount={deleteTarget.subtitleCount}
+          onConfirm={() => void confirmDelete()}
+          onCancel={() => setDeleteTarget(null)}
+        />
+      )}
     </div>
   )
 }

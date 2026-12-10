@@ -176,3 +176,23 @@ export const RepeatIcon = ({ mode }: { mode: 'none' | 'all' | 'one' }) => (
     )}
   </Svg>
 )
+
+/** 랜덤 재생. random(계속 랜덤)은 ∞ 표시로 unseen(안 본 것만)과 구분한다 */
+export const ShuffleIcon = ({ mode }: { mode: 'off' | 'unseen' | 'random' }) => (
+  <Svg size={18}>
+    <path
+      d="M3 7h3.5c2 0 3.2 1 4.2 2.6l2.6 4.8c1 1.6 2.2 2.6 4.2 2.6H21m-3-3l3 3-3 3M3 17h3.5c1.4 0 2.4-.5 3.2-1.3M21 7h-3.5c-1.4 0-2.4.5-3.2 1.3M18 4l3 3-3 3"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      opacity={mode === 'off' ? 0.45 : 1}
+    />
+    {mode === 'random' && (
+      <text x="12" y="23.5" fontSize="7.5" textAnchor="middle" fontWeight="700">
+        ∞
+      </text>
+    )}
+  </Svg>
+)

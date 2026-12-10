@@ -4,6 +4,7 @@ import type {
   MediaInfo,
   ResumeEntry,
   Settings,
+  TrashResult,
   UpdateStatus
 } from '@shared/types'
 
@@ -38,6 +39,14 @@ const api = {
   setResume: (path: string, position: number, duration: number): Promise<void> =>
     ipcRenderer.invoke(IPC.setResume, path, position, duration),
   clearResume: (path: string): Promise<void> => ipcRenderer.invoke(IPC.clearResume, path),
+
+  getSeen: (paths: string[]): Promise<boolean[]> => ipcRenderer.invoke(IPC.getSeen, paths),
+  markSeen: (path: string): Promise<void> => ipcRenderer.invoke(IPC.markSeen, path),
+  clearSeen: (paths: string[]): Promise<void> => ipcRenderer.invoke(IPC.clearSeen, paths),
+
+  /** 영상과 같은 이름의 자막까지 휴지통으로 보낸다 */
+  trashMedia: (path: string): Promise<TrashResult> => ipcRenderer.invoke(IPC.trashMedia, path),
+  showInFolder: (path: string): Promise<void> => ipcRenderer.invoke(IPC.showInFolder, path),
 
   setFullscreen: (value: boolean): Promise<void> => ipcRenderer.invoke(IPC.setFullscreen, value),
   isFullscreen: (): Promise<boolean> => ipcRenderer.invoke(IPC.isFullscreen),

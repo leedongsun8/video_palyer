@@ -79,6 +79,8 @@ npm run build && npm run test:e2e   # Linux에서는 화면이 없으면 xvfb-ru
 
 `e2e/mouse.mjs`(`npm run test:e2e:mouse`)는 영상 화면 클릭·더블클릭·끌기(창 이동, 가장자리 스냅)와 휠 확대·확대 화면 이동을 실제 마우스로 확인한다. 창 이동은 main 프로세스(`src/main/windowDrag.ts`)가 실제 커서 위치를 따라가므로 Playwright 가상 마우스로는 확인할 수 없고, 창 관리자가 있는 X11 데스크톱과 `xdotool`이 필요하다. 클릭·끌기·휠 처리를 바꿨다면 이것도 돌린다.
 
+`e2e/playlist.mjs`(`npm run test:e2e:playlist`)는 임시 폴더의 영상으로 랜덤 재생(안 본 것만/계속 랜덤, 본 기록 유지, 이전)과 휴지통 삭제(확인 창, 같은 이름 자막, 재생목록 오른쪽 클릭)를 확인한다. 실제로 휴지통(Linux: `~/.local/share/Trash`)에 파일을 보낸다.
+
 ## 배포
 
 - 정식: `npm version patch|minor|major` → `git push --follow-tags` → `release.yml`이 Windows 설치 파일을 GitHub Releases에 올린다.

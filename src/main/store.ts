@@ -9,11 +9,13 @@ const DEFAULT_SETTINGS: Settings = {
   language: null,
   playlistOpen: true,
   repeat: 'none',
+  shuffle: 'off',
   subtitleFontSize: 32,
   updateChannel: null
 }
 
 const MAX_RESUME_ENTRIES = 500
+const MAX_SEEN_ENTRIES = 50000
 
 /** userData 폴더의 JSON 파일 하나를 읽고, 변경 시 잠시 모았다가 저장한다 */
 class JsonFile<T extends object> {
@@ -51,6 +53,8 @@ class JsonFile<T extends object> {
 
 let settings: JsonFile<Settings>
 let resume: JsonFile<Record<string, ResumeEntry>>
+/** 랜덤(안 본 것만)에서 쓰는 본 기록. 경로 → 처음 연 시각 */
+let seen: JsonFile<Record<string, number>>
 
 const FILES = ['settings.json', 'resume.json']
 /** 앱 이름이 "Video Player"였던 0.1.x 버전의 데이터 폴더 */
@@ -79,6 +83,7 @@ export function initStore(): void {
   migrateLegacyData()
   settings = new JsonFile('settings.json', DEFAULT_SETTINGS)
   resume = new JsonFile('resume.json', {})
+  seen = new JsonFile('seen.json', {})
 }
 
 export function getSettings(): Settings {
@@ -116,6 +121,29 @@ export function clearResume(path: string): void {
   resume.set(all)
 }
 
+export function getSeen(paths: string[]): boolean[] {
+  const all = seen.get()
+  return paths.map((p) => key(p) in all)
+}
+
+export function markSeen(path: string): void {
+  const all = { ...seen.get(), [key(path)]: Date.now() }
+  const keys = Object.keys(all)
+  if (keys.length > MAX_SEEN_ENTRIES) {
+    keys
+      .sort((a, b) => all[a] - all[b])
+      .slice(0, keys.length - MAX_SEEN_ENTRIES)
+      .forEach((k) => delete all[k])
+  }
+  seen.set(all)
+}
+
+export function clearSeen(paths: string[]): void {
+  const all = { ...seen.get() }
+  for (const p of paths) delete all[key(p)]
+  seen.set(all)
+}
+
 export async function flushStore(): Promise<void> {
-  await Promise.all([settings.flush(), resume.flush()])
+  await Promise.all([settings.flush(), resume.flush(), seen.flush()])
 }

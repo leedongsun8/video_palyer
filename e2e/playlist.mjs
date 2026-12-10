@@ -1,0 +1,190 @@
+// 랜덤 재생(안 본 것만 / 계속 랜덤)과 영상 삭제(휴지통)를 실제 앱으로 확인한다.
+// 사용법: npm run build && npm run test:e2e:playlist
+//   DEMO_DELAY=1500 → 녹화해서 보여줄 때 단계마다 잠깐 멈춤(ms)
+import { _electron as electron } from 'playwright'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { FILES, makeMedia } from './make-media.mjs'
+
+makeMedia()
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const DEMO_DELAY = Number(process.env.DEMO_DELAY ?? 0)
+const demoPause = () => (DEMO_DELAY ? sleep(DEMO_DELAY) : undefined)
+const userData = mkdtempSync(join(tmpdir(), 'sage-playlist-e2e-'))
+const folder = mkdtempSync(join(tmpdir(), 'sage-playlist-media-'))
+const NAMES = ['가.mp4', '나.mp4', '다.mp4', '라.mp4']
+for (const n of NAMES) copyFileSync(FILES.mp4, join(folder, n))
+writeFileSync(join(folder, '다.srt'), '1\n00:00:00,000 --> 00:00:05,000\n자막\n')
+
+const results = []
+const check = (name, ok, detail) => {
+  results.push({ name, ok })
+  console.log(ok ? 'PASS' : 'FAIL', name, ok ? '' : JSON.stringify(detail))
+}
+
+let app
+let page
+async function launch() {
+  app = await electron.launch({
+    cwd: join(import.meta.dirname, '..'),
+    args: ['.', '--no-sandbox'],
+    env: { ...process.env, VP_USER_DATA: userData }
+  })
+  page = await app.firstWindow()
+  page.on('pageerror', (e) => console.log('[pageerror]', e))
+  await page.waitForSelector('.playlist')
+}
+const setSettings = async (patch) => {
+  await page.evaluate((p) => window.api.setSettings(p), patch)
+  await page.reload()
+  await page.waitForSelector('.playlist')
+}
+const openFolder = () =>
+  app.evaluate(({ BrowserWindow }, paths) => {
+    BrowserWindow.getAllWindows()[0].webContents.send('event:open-files', paths)
+  }, [folder])
+const state = () =>
+  page.evaluate(() => ({
+    title: document.querySelector('.titlebar-name')?.textContent ?? null,
+    items: [...document.querySelectorAll('.playlist-item .playlist-name')].map((e) => e.textContent),
+    seen: [...document.querySelectorAll('.playlist-item.seen .playlist-name')].map((e) => e.textContent),
+    osd: document.querySelector('.osd')?.textContent ?? null,
+    dialog: document.querySelector('.delete-dialog')?.textContent ?? null,
+    paused: document.querySelector('video').paused,
+    t: document.querySelector('video').currentTime
+  }))
+async function waitTitle(pred, timeout = 10000) {
+  const start = Date.now()
+  let s
+  while (Date.now() - start < timeout) {
+    s = await state()
+    if (s.title && NAMES.includes(s.title) && pred(s)) return s
+    await sleep(150)
+  }
+  return s
+}
+async function next() {
+  await demoPause()
+  const before = (await state()).title
+  await page.keyboard.press('PageDown')
+  return waitTitle((s) => s.title !== before)
+}
+
+await launch()
+await setSettings({ language: 'ko', shuffle: 'unseen' })
+
+// 1. 안 본 것만: 폴더를 열면 랜덤으로 시작하고, 4개를 한 번씩 다 본다
+await openFolder()
+let s = await waitTitle(() => true)
+const order = [s.title]
+for (let i = 0; i < 3; i++) order.push((await next()).title)
+check('안 본 것만 → 4개를 겹치지 않고 한 번씩', new Set(order).size === 4, order)
+s = await state()
+check('본 항목은 흐리게 표시', s.seen.length === 3 && !s.seen.includes(s.title), s.seen)
+
+// 2. 다 보면 알림 후 처음부터 다시
+await page.keyboard.press('PageDown')
+s = await waitTitle((s) => s.title !== order[3])
+const osd = s.osd
+check('다 보면 "모두 봤습니다" 알림 후 다시 시작', !!osd?.includes('모두 봤습니다') && s.seen.length === 0, s)
+
+// 3. 이전 버튼은 직전에 본 영상으로
+const afterRestart = s.title
+const third = (await next()).title
+await page.keyboard.press('PageUp')
+s = await waitTitle((s) => s.title !== third)
+check('랜덤 중 이전(PageUp) → 직전에 본 영상', s.title === afterRestart, { afterRestart, third, now: s.title })
+
+// 4. 본 기록은 앱을 다시 켜도 남는다
+const seenBefore = new Set([afterRestart, third])
+await app.close()
+await launch()
+await openFolder()
+s = await waitTitle(() => true)
+const firstAfterRelaunch = s.title
+s = await state()
+check(
+  '앱을 다시 켜도 본 기록 유지 → 안 본 것부터',
+  !seenBefore.has(firstAfterRelaunch) && seenBefore.size === 2 && [...seenBefore].every((n) => s.seen.includes(n)),
+  { seenBefore: [...seenBefore], first: firstAfterRelaunch, seen: s.seen }
+)
+
+// 5. 계속 랜덤: 본 것과 상관없이 계속, 같은 영상이 연달아 나오지 않는다
+await setSettings({ shuffle: 'random' })
+await openFolder()
+s = await waitTitle(() => true)
+let prev = s.title
+let ok = true
+const randomOrder = [prev]
+for (let i = 0; i < 6; i++) {
+  s = await next()
+  if (!s.title || s.title === prev) ok = false
+  prev = s.title
+  randomOrder.push(prev)
+}
+check('계속 랜덤 → 멈추지 않고, 같은 영상 연달아 없음', ok && randomOrder.length === 7, randomOrder)
+
+// 6. Delete → 확인 창, Esc로 취소하면 그대로
+await setSettings({ shuffle: 'off' })
+await openFolder()
+await waitTitle(() => true)
+// 다.mp4(자막 있음)를 재생
+await page.locator('.playlist-item', { hasText: '다.mp4' }).first().dblclick()
+s = await waitTitle((s) => s.title === '다.mp4')
+await sleep(800)
+await page.keyboard.press('Delete')
+await page.waitForSelector('.delete-dialog')
+s = await state()
+check('Delete → 파일 이름과 자막 개수가 있는 확인 창', !!s.dialog?.includes('다.mp4') && !!s.dialog?.includes('자막 1개'), s.dialog)
+await demoPause()
+await page.keyboard.press('Escape')
+await sleep(300)
+s = await state()
+check('Esc → 취소, 파일 그대로', !s.dialog && existsSync(join(folder, '다.mp4')) && s.title === '다.mp4', s)
+
+// 7. Delete → Enter: 휴지통으로, 자막도 함께, 다음 영상 재생
+const countBefore = (await state()).items.length
+await page.keyboard.press('Delete')
+await page.waitForSelector('.delete-dialog')
+await demoPause()
+await page.keyboard.press('Enter')
+s = await waitTitle((s) => s.title !== '다.mp4' && !s.dialog, 15000)
+const trash = join(homedir(), '.local/share/Trash/files')
+const inTrash = existsSync(trash) ? readdirSync(trash) : []
+check(
+  'Enter → 영상과 자막을 휴지통으로, 목록에서 빠지고 다음 영상 재생',
+  !existsSync(join(folder, '다.mp4')) &&
+    !existsSync(join(folder, '다.srt')) &&
+    inTrash.some((n) => n.startsWith('다') && n.endsWith('.mp4')) &&
+    inTrash.some((n) => n.startsWith('다') && n.endsWith('.srt')) &&
+    s.items.length === countBefore - 1 &&
+    !s.items.includes('다.mp4') &&
+    s.title === '라.mp4' &&
+    !!s.osd?.includes('휴지통으로 보냈습니다'),
+  { s, inTrash: inTrash.filter((n) => n.startsWith('다')) }
+)
+
+// 8. 재생목록 오른쪽 클릭 → 파일 삭제 (지금 보는 영상은 계속 재생)
+const playing = (await state()).title
+await page.locator('.playlist-item', { hasText: '가.mp4' }).first().click({ button: 'right' })
+await demoPause()
+await page.locator('.menu-item', { hasText: '파일 삭제' }).click()
+await page.waitForSelector('.delete-dialog')
+await demoPause()
+await page.locator('.danger-btn').click()
+await demoPause()
+await sleep(1200)
+s = await state()
+check(
+  '오른쪽 클릭 → 파일 삭제 → 다른 영상은 계속 재생',
+  !existsSync(join(folder, '가.mp4')) && !s.items.includes('가.mp4') && s.title === playing && !s.paused,
+  s
+)
+
+await app.close()
+rmSync(userData, { recursive: true, force: true })
+rmSync(folder, { recursive: true, force: true })
+const failed = results.filter((r) => !r.ok)
+console.log(`\n${results.length - failed.length}/${results.length} passed`)
+process.exit(failed.length ? 1 : 0)

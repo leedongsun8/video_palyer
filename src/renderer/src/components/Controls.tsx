@@ -3,6 +3,7 @@ import {
   effectiveUpdateChannel,
   type Language,
   type RepeatMode,
+  type ShuffleMode,
   type Settings,
   type UpdateChannel,
   type UpdateStatus
@@ -305,6 +306,24 @@ export function Controls(props: Props) {
                         onClick={() => props.onSettings({ repeat: r })}
                       >
                         {repeatShort(r, t)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="menu-row">
+                  <span>{t('shuffle')}</span>
+                  <div className="segmented">
+                    {(['off', 'unseen', 'random'] as ShuffleMode[]).map((m) => (
+                      <button
+                        key={m}
+                        className={settings.shuffle === m ? 'active' : ''}
+                        onClick={() => props.onSettings({ shuffle: m })}
+                      >
+                        {m === 'unseen'
+                          ? t('shuffleShortUnseen')
+                          : m === 'random'
+                            ? t('shuffleShortRandom')
+                            : t('shuffleShortOff')}
                       </button>
                     ))}
                   </div>

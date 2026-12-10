@@ -77,6 +77,27 @@ export function registerMediaScheme(): void {
 /** 한 번에 하나의 변환 스트림만 유지한다 (탐색하면 이전 ffmpeg는 종료) */
 let activeProc: ChildProcessWithoutNullStreams | null = null
 
+/** 재생 중 열려 있는 파일 읽기 스트림. 삭제하기 전에 닫아야 Windows가 파일을 놓아준다 */
+const openReads = new Set<{ path: string; stream: ReturnType<typeof createReadStream> }>()
+
+function trackRead(path: string, stream: ReturnType<typeof createReadStream>): ReturnType<typeof createReadStream> {
+  const entry = { path, stream }
+  openReads.add(entry)
+  stream.once('close', () => openReads.delete(entry))
+  return stream
+}
+
+/** 이 파일을 쓰고 있는 재생 스트림(직접 읽기, FFmpeg 변환)을 모두 닫는다 */
+export function releaseFile(path: string): void {
+  killActiveStream()
+  for (const entry of [...openReads]) {
+    if (entry.path === path) {
+      entry.stream.destroy()
+      openReads.delete(entry)
+    }
+  }
+}
+
 export function killActiveStream(): void {
   if (activeProc && activeProc.exitCode === null) activeProc.kill('SIGKILL')
   activeProc = null
@@ -118,7 +139,7 @@ async function serveFile(path: string, range: string | null): Promise<Response> 
   const m = range ? /bytes=(\d*)-(\d*)/.exec(range) : null
   if (!m || (m[1] === '' && m[2] === '')) {
     headers['Content-Length'] = String(size)
-    return new Response(toWeb(createReadStream(path)), { status: 200, headers })
+    return new Response(toWeb(trackRead(path, createReadStream(path))), { status: 200, headers })
   }
   let start: number
   let end: number
@@ -134,7 +155,10 @@ async function serveFile(path: string, range: string | null): Promise<Response> 
   }
   headers['Content-Range'] = `bytes ${start}-${end}/${size}`
   headers['Content-Length'] = String(end - start + 1)
-  return new Response(toWeb(createReadStream(path, { start, end })), { status: 206, headers })
+  return new Response(toWeb(trackRead(path, createReadStream(path, { start, end }))), {
+    status: 206,
+    headers
+  })
 }
 
 export function buildStreamArgs(
