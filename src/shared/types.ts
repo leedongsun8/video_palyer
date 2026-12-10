@@ -49,6 +49,8 @@ export interface ResumeEntry {
 
 export type Language = 'ko' | 'en'
 export type RepeatMode = 'none' | 'all' | 'one'
+/** off: 순서대로, unseen: 안 본 것만 랜덤(다 보면 기록을 지우고 다시), random: 본 것과 상관없이 랜덤 */
+export type ShuffleMode = 'off' | 'unseen' | 'random'
 export type UpdateChannel = 'stable' | 'beta'
 
 /** 사용자가 고르지 않았으면, 테스트 버전(0.1.1-beta.3 등)을 설치한 사람은 테스트 채널로 본다 */
@@ -62,10 +64,13 @@ export interface Settings {
   language: Language | null
   playlistOpen: boolean
   repeat: RepeatMode
+  shuffle: ShuffleMode
   subtitleFontSize: number
   /** null이면 effectiveUpdateChannel 규칙을 따른다 */
   updateChannel: UpdateChannel | null
 }
+
+export type TrashResult = { ok: true; trashed: string[] } | { ok: false; message: string }
 
 export type UpdateStatus =
   | { state: 'idle' }
