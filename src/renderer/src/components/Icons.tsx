@@ -101,6 +101,18 @@ export const AudioTrackIcon = () => (
   </Svg>
 )
 
+export const FilterIcon = () => (
+  <Svg>
+    <path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h13a1.5 1.5 0 0 1 1.06 2.56l-5.06 5.06V18a1.5 1.5 0 0 1-2.4 1.2l-2-1.5A1.5 1.5 0 0 1 9.5 16.5v-3.88L4.44 7.56A1.5 1.5 0 0 1 4 6.5z" />
+  </Svg>
+)
+
+export const BookmarkIcon = () => (
+  <Svg>
+    <path d="M7 4.5A1.5 1.5 0 0 1 8.5 3h7A1.5 1.5 0 0 1 17 4.5v15.1a1 1 0 0 1-1.55.83L12 17.6l-3.45 2.83A1 1 0 0 1 7 19.6V4.5z" />
+  </Svg>
+)
+
 export const PlaylistIcon = () => (
   <Svg>
     <path d="M4 6h12M4 11h12M4 16h7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />

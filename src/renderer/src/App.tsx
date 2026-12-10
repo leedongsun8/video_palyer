@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { isSubtitlePath } from '@shared/formats'
-import type { RepeatMode, Settings, ShuffleMode, UpdateStatus } from '@shared/types'
+import { matchesFilters } from '@shared/filters'
+import type { FilterCatalog, RepeatMode, Settings, ShuffleMode, UpdateStatus } from '@shared/types'
+import { BookmarksPanel } from './components/BookmarksPanel'
 import { Controls, SPEEDS } from './components/Controls'
 import { DeleteDialog } from './components/DeleteDialog'
+import { FilterPanel } from './components/FilterPanel'
 import { HelpDialog } from './components/HelpDialog'
 import logo from '../../../build/icon.png'
 import { FolderOpenIcon } from './components/Icons'
 import { PlaylistPanel, type PlaylistItem } from './components/PlaylistPanel'
 import { SubtitleOverlay } from './components/SubtitleOverlay'
+import { VideoTags } from './components/VideoTags'
 import { usePlayer } from './hooks/usePlayer'
 import { useSubtitles } from './hooks/useSubtitles'
 import { useStagePointer } from './hooks/useStagePointer'
@@ -63,6 +67,14 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
   const [resumeToast, setResumeToast] = useState<number | null>(null)
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>({ state: 'idle' })
   const [version, setVersion] = useState('')
+  const [catalog, setCatalog] = useState<FilterCatalog>({
+    tags: [],
+    filters: [],
+    activeFilterIds: [],
+    matchMode: 'any'
+  })
+  /** 영상 경로 → 태그 id */
+  const [tagsByPath, setTagsByPath] = useState<Record<string, string[]>>({})
 
   const osdTimer = useRef<number>(0)
   const showOsd = useCallback((text: string) => {
@@ -77,6 +89,10 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
   indexRef.current = currentIndex
   const settingsRef = useRef(settings)
   settingsRef.current = settings
+  const catalogRef = useRef(catalog)
+  catalogRef.current = catalog
+  const tagsByPathRef = useRef(tagsByPath)
+  tagsByPathRef.current = tagsByPath
 
   const updateSettings = useCallback(
     (patch: Partial<Settings>) => {
@@ -85,6 +101,37 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
     },
     [setSettings]
   )
+
+  const saveCatalog = useCallback((next: FilterCatalog) => {
+    catalogRef.current = next
+    setCatalog(next)
+    void window.api.setFilterCatalog(next)
+  }, [])
+
+  const syncTags = useCallback(async (paths: string[]) => {
+    if (paths.length === 0) return
+    const synced = await window.api.syncTagsForPaths(paths)
+    catalogRef.current = synced.catalog
+    setCatalog(synced.catalog)
+    setTagsByPath((prev) => ({ ...prev, ...synced.tagsByPath }))
+  }, [])
+
+  const toggleTagOnPath = useCallback(async (path: string, tagId: string) => {
+    const cur = tagsByPathRef.current[path] ?? []
+    const next = cur.includes(tagId) ? cur.filter((id) => id !== tagId) : [...cur, tagId]
+    const saved = await window.api.setVideoTags(path, next)
+    setTagsByPath((prev) => ({ ...prev, [path]: saved }))
+  }, [])
+
+  const itemMatchesFilter = useCallback((path: string) => {
+    const cat = catalogRef.current
+    return matchesFilters(
+      tagsByPathRef.current[path] ?? [],
+      cat.filters,
+      cat.activeFilterIds,
+      cat.matchMode
+    )
+  }, [])
 
   const player = usePlayer(videoRef, {
     onEnded: () => handleEnded(),
@@ -171,7 +218,9 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
       const mode = settingsRef.current.shuffle
       if (mode === 'off') return false
       const list = itemsRef.current
-      const pick = pickShuffle(candidates, (i) => list[i].seen, indexRef.current, mode)
+      const filtered = candidates.filter((i) => itemMatchesFilter(list[i].path))
+      const pool = filtered.length ? filtered : candidates
+      const pick = pickShuffle(pool, (i) => list[i].seen, indexRef.current, mode)
       if (!pick) return false
       if (pick.restarted) {
         const ids = new Set(candidates.map((i) => list[i].id))
@@ -182,7 +231,7 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
       void playIndex(pick.index)
       return true
     },
-    [playIndex, setItemsSeen, showOsd, t]
+    [playIndex, setItemsSeen, showOsd, t, itemMatchesFilter]
   )
 
   const addPaths = useCallback(
@@ -208,6 +257,7 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
       const next = [...itemsRef.current, ...added]
       itemsRef.current = next
       setItems(next)
+      void syncTags(next.map((it) => it.path))
       if (playFirstAdded || indexRef.current === -1) {
         // 폴더나 여러 파일을 열었으면 랜덤 재생 설정에 따라 그중에서 고른다
         const opened = [...new Set(media.map(indexOf))]
@@ -215,7 +265,7 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
         void playIndex(opened[0])
       }
     },
-    [playIndex, playShuffled, subs]
+    [playIndex, playShuffled, subs, syncTags]
   )
 
   const openFiles = useCallback(async () => {
@@ -260,26 +310,48 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
     setCurrentIndex(-1)
   }, [player])
 
+  const visibleIndexes = items
+    .map((_, i) => i)
+    .filter((i) =>
+      matchesFilters(
+        tagsByPath[items[i].path] ?? [],
+        catalog.filters,
+        catalog.activeFilterIds,
+        catalog.matchMode
+      )
+    )
+  const filtering = catalog.activeFilterIds.length > 0
+  const visibleItems = visibleIndexes.map((i) => items[i])
+  const visibleCurrent = visibleIndexes.indexOf(currentIndex)
   const shuffleOn = settings.shuffle !== 'off'
   const hasPrev =
-    currentIndex > 0 || ((settings.repeat === 'all' || shuffleOn) && items.length > 1)
+    visibleCurrent > 0 || ((settings.repeat === 'all' || shuffleOn) && visibleItems.length > 1)
   const hasNext =
-    (currentIndex >= 0 && currentIndex < items.length - 1) ||
-    ((settings.repeat === 'all' || shuffleOn) && items.length > 1)
+    (visibleCurrent >= 0 && visibleCurrent < visibleItems.length - 1) ||
+    ((settings.repeat === 'all' || shuffleOn) && visibleItems.length > 1)
+
+  const visibleIndexesOf = useCallback((list = itemsRef.current) => {
+    const all = list.map((_, i) => i)
+    const filtered = all.filter((i) => itemMatchesFilter(list[i].path))
+    return filtered
+  }, [itemMatchesFilter])
 
   const playNext = useCallback(() => {
+    const visible = visibleIndexesOf()
     if (settingsRef.current.shuffle !== 'off') {
-      void playShuffled(itemsRef.current.map((_, i) => i))
+      void playShuffled(visible.length ? visible : itemsRef.current.map((_, i) => i))
       return
     }
-    const len = itemsRef.current.length
+    if (visible.length === 0) return
     const cur = indexRef.current
-    if (cur < len - 1) void playIndex(cur + 1)
-    else if (settingsRef.current.repeat === 'all' && len > 0) void playIndex(0)
-  }, [playIndex, playShuffled])
+    const pos = visible.indexOf(cur)
+    if (pos >= 0 && pos < visible.length - 1) void playIndex(visible[pos + 1])
+    else if (pos < 0) void playIndex(visible[0])
+    else if (settingsRef.current.repeat === 'all') void playIndex(visible[0])
+  }, [playIndex, playShuffled, visibleIndexesOf])
 
   const playPrev = useCallback(() => {
-    const len = itemsRef.current.length
+    const visible = visibleIndexesOf()
     const cur = indexRef.current
     // 3초 이상 재생했으면 이전 파일 대신 처음으로
     if (player.getTime() > 3) {
@@ -291,15 +363,18 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
         const id = historyRef.current[historyRef.current.length - 1]
         historyRef.current = historyRef.current.slice(0, -1)
         const index = itemsRef.current.findIndex((it) => it.id === id)
-        if (index >= 0) {
+        if (index >= 0 && (visible.length === 0 || visible.includes(index))) {
           void playIndex(index, true)
           return
         }
       }
     }
-    if (cur > 0) void playIndex(cur - 1)
-    else if (settingsRef.current.repeat === 'all' && len > 0) void playIndex(len - 1)
-  }, [playIndex, player])
+    if (visible.length === 0) return
+    const pos = visible.indexOf(cur)
+    if (pos > 0) void playIndex(visible[pos - 1])
+    else if (pos < 0) void playIndex(visible[visible.length - 1])
+    else if (settingsRef.current.repeat === 'all') void playIndex(visible[visible.length - 1])
+  }, [playIndex, player, visibleIndexesOf])
 
   function handleEnded(): void {
     const info = player.info
@@ -399,6 +474,10 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
   useEffect(() => {
     void window.api.isFullscreen().then(setFullscreen)
     void window.api.getVersion().then(setVersion)
+    void window.api.getFilterCatalog().then((c) => {
+      catalogRef.current = c
+      setCatalog(c)
+    })
     const offFs = window.api.onFullscreenChange(setFullscreen)
     const offUpdate = window.api.onUpdateStatus(setUpdateStatus)
     return () => {
@@ -430,6 +509,13 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
         }))
         itemsRef.current = restoredItems
         setItems(restoredItems)
+        {
+          const synced = await window.api.syncTagsForPaths(saved.paths)
+          if (cancelled) return
+          catalogRef.current = synced.catalog
+          setCatalog(synced.catalog)
+          setTagsByPath((prev) => ({ ...prev, ...synced.tagsByPath }))
+        }
       }
       setRestored(true)
       const pending = await window.api.takePendingFiles()
@@ -493,7 +579,11 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
       return
     }
     const target = e.target as HTMLElement
-    if (target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'range') return
+    if (
+      (target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'range') ||
+      target.tagName === 'TEXTAREA'
+    )
+      return
     const ctrl = e.ctrlKey || e.metaKey
     let handled = true
     switch (e.key) {
@@ -692,118 +782,162 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
       </div>
 
       <div className="main">
-        <div
-          ref={stageRef}
-          className={`stage${zoom.zoomed ? ' zoomed' : ''}${stagePointer.panning ? ' panning' : ''}`}
-          {...stagePointer.handlers}
-        >
-          <video ref={videoRef} className="video" style={zoom.style} playsInline />
-
-          {isAudioOnly && (
-            <div className="audio-only">
-              <div className="audio-only-name">{player.info?.name}</div>
-            </div>
+        <div className="workspace-row">
+          {!fullscreen && (
+            <FilterPanel
+              open={settings.filterOpen}
+              catalog={catalog}
+              onChange={saveCatalog}
+              onToggleOpen={() => updateSettings({ filterOpen: !settingsRef.current.filterOpen })}
+            />
           )}
 
-          {!player.info && !player.loading && (
-            <div className="empty" onClick={(e) => e.stopPropagation()}>
-              <img className="empty-logo" src={logo} alt="" draggable={false} />
-              <h1 className="empty-title">{t('appName')}</h1>
-              <button className="open-btn" onClick={() => void openFiles()}>
-                <FolderOpenIcon size={26} />
-                {t('openFiles')}
-              </button>
-              <p className="empty-hint">{t('dropHint')}</p>
-              <p className="empty-hint subtle">{t('shortcutsHint')}</p>
-            </div>
+          <div
+            ref={stageRef}
+            className={`stage${zoom.zoomed ? ' zoomed' : ''}${stagePointer.panning ? ' panning' : ''}`}
+            {...stagePointer.handlers}
+          >
+            <video ref={videoRef} className="video" style={zoom.style} playsInline />
+
+            {isAudioOnly && (
+              <div className="audio-only">
+                <div className="audio-only-name">{player.info?.name}</div>
+              </div>
+            )}
+
+            {!player.info && !player.loading && (
+              <div className="empty" onClick={(e) => e.stopPropagation()}>
+                <img className="empty-logo" src={logo} alt="" draggable={false} />
+                <h1 className="empty-title">{t('appName')}</h1>
+                <button className="open-btn" onClick={() => void openFiles()}>
+                  <FolderOpenIcon size={26} />
+                  {t('openFiles')}
+                </button>
+                <p className="empty-hint">{t('dropHint')}</p>
+                <p className="empty-hint subtle">{t('shortcutsHint')}</p>
+              </div>
+            )}
+
+            {player.loading && player.info && <div className="spinner" />}
+
+            {player.info && (
+              <VideoTags
+                mediaKey={player.info.path}
+                allTags={catalog.tags}
+                selectedIds={tagsByPath[player.info.path] ?? []}
+                onToggle={(tagId) => void toggleTagOnPath(player.info!.path, tagId)}
+              />
+            )}
+
+            <SubtitleOverlay
+              cues={subs.active?.cues ?? null}
+              delay={subs.delay}
+              visible={subs.visible}
+              fontSize={settings.subtitleFontSize}
+              raised={showControls}
+              getTime={player.getTime}
+            />
+
+            {osd && <div className="osd">{osd}</div>}
+
+            {resumeToast !== null && (
+              <div className="toast" onClick={(e) => e.stopPropagation()}>
+                <span>{t('resumed', { time: formatTime(resumeToast) })}</span>
+                <button
+                  className="text-btn primary"
+                  onClick={() => {
+                    player.seek(0)
+                    setResumeToast(null)
+                  }}
+                >
+                  {t('fromStart')}
+                </button>
+                <button className="text-btn" onClick={() => setResumeToast(null)}>
+                  {t('close')}
+                </button>
+              </div>
+            )}
+
+            {updateStatus.state === 'downloaded' && (
+              <div className="toast update-toast" onClick={(e) => e.stopPropagation()}>
+                <span>{t('updateReady', { version: updateStatus.version })}</span>
+                <button className="text-btn primary" onClick={() => void window.api.installUpdate()}>
+                  {t('updateInstall')}
+                </button>
+              </div>
+            )}
+
+            <Controls
+              player={player}
+              subs={subs}
+              settings={settings}
+              fullscreen={fullscreen}
+              hasPrev={hasPrev}
+              hasNext={hasNext}
+              playlistOpen={settings.playlistOpen}
+              filterOpen={settings.filterOpen}
+              bookmarksOpen={settings.bookmarksOpen}
+              updateStatus={updateStatus}
+              version={version}
+              onPrev={playPrev}
+              onNext={playNext}
+              onVolume={(v) => changeVolume(v)}
+              onToggleMute={toggleMute}
+              onToggleFullscreen={toggleFullscreen}
+              onTogglePlaylist={() => updateSettings({ playlistOpen: !settings.playlistOpen })}
+              onToggleFilter={() => updateSettings({ filterOpen: !settings.filterOpen })}
+              onToggleBookmarks={() => updateSettings({ bookmarksOpen: !settings.bookmarksOpen })}
+              onOpenSubtitleFile={() => void openSubtitleFile()}
+              onSettings={updateSettings}
+              onShowHelp={() => setHelpOpen(true)}
+              onCheckUpdates={() => void window.api.checkForUpdates().then(setUpdateStatus)}
+              onInstallUpdate={() => void window.api.installUpdate()}
+              onMenuOpenChange={setMenuOpen}
+            />
+          </div>
+
+          {!fullscreen && (
+            <PlaylistPanel
+              open={settings.playlistOpen}
+              onToggleOpen={() => updateSettings({ playlistOpen: !settings.playlistOpen })}
+              items={visibleItems}
+              currentIndex={visibleCurrent}
+              emptyMessage={
+                filtering && items.length > 0 ? t('playlistFilteredEmpty') : undefined
+              }
+              repeat={settings.repeat}
+              shuffle={settings.shuffle}
+              allTags={catalog.tags}
+              tagsById={Object.fromEntries(
+                visibleItems.map((it) => [it.id, tagsByPath[it.path] ?? []])
+              )}
+              onToggleTag={(itemId, tagId) => {
+                const item = itemsRef.current.find((it) => it.id === itemId)
+                if (item) void toggleTagOnPath(item.path, tagId)
+              }}
+              onPlay={(i) => void playIndex(visibleIndexes[i])}
+              onRemove={(i) => removeItem(visibleIndexes[i])}
+              onDelete={(i) => void requestDelete(visibleIndexes[i])}
+              onShowInFolder={(i) => {
+                const item = itemsRef.current[visibleIndexes[i]]
+                if (item) void window.api.showInFolder(item.path)
+              }}
+              onCycleShuffle={cycleShuffle}
+              onAdd={() =>
+                void window.api.openFilesDialog().then((paths) => {
+                  if (paths.length) void addPaths(paths, false)
+                })
+              }
+              onClear={clearPlaylist}
+              onCycleRepeat={cycleRepeat}
+            />
           )}
-
-          {player.loading && player.info && <div className="spinner" />}
-
-          <SubtitleOverlay
-            cues={subs.active?.cues ?? null}
-            delay={subs.delay}
-            visible={subs.visible}
-            fontSize={settings.subtitleFontSize}
-            raised={showControls}
-            getTime={player.getTime}
-          />
-
-          {osd && <div className="osd">{osd}</div>}
-
-          {resumeToast !== null && (
-            <div className="toast" onClick={(e) => e.stopPropagation()}>
-              <span>{t('resumed', { time: formatTime(resumeToast) })}</span>
-              <button
-                className="text-btn primary"
-                onClick={() => {
-                  player.seek(0)
-                  setResumeToast(null)
-                }}
-              >
-                {t('fromStart')}
-              </button>
-              <button className="text-btn" onClick={() => setResumeToast(null)}>
-                {t('close')}
-              </button>
-            </div>
-          )}
-
-          {updateStatus.state === 'downloaded' && (
-            <div className="toast update-toast" onClick={(e) => e.stopPropagation()}>
-              <span>{t('updateReady', { version: updateStatus.version })}</span>
-              <button className="text-btn primary" onClick={() => void window.api.installUpdate()}>
-                {t('updateInstall')}
-              </button>
-            </div>
-          )}
-
-          <Controls
-            player={player}
-            subs={subs}
-            settings={settings}
-            fullscreen={fullscreen}
-            hasPrev={hasPrev}
-            hasNext={hasNext}
-            playlistOpen={settings.playlistOpen}
-            updateStatus={updateStatus}
-            version={version}
-            onPrev={playPrev}
-            onNext={playNext}
-            onVolume={(v) => changeVolume(v)}
-            onToggleMute={toggleMute}
-            onToggleFullscreen={toggleFullscreen}
-            onTogglePlaylist={() => updateSettings({ playlistOpen: !settings.playlistOpen })}
-            onOpenSubtitleFile={() => void openSubtitleFile()}
-            onSettings={updateSettings}
-            onShowHelp={() => setHelpOpen(true)}
-            onCheckUpdates={() => void window.api.checkForUpdates().then(setUpdateStatus)}
-            onInstallUpdate={() => void window.api.installUpdate()}
-            onMenuOpenChange={setMenuOpen}
-          />
         </div>
 
-        {settings.playlistOpen && !fullscreen && (
-          <PlaylistPanel
-            items={items}
-            currentIndex={currentIndex}
-            repeat={settings.repeat}
-            shuffle={settings.shuffle}
-            onPlay={(i) => void playIndex(i)}
-            onRemove={removeItem}
-            onDelete={(i) => void requestDelete(i)}
-            onShowInFolder={(i) => {
-              const item = itemsRef.current[i]
-              if (item) void window.api.showInFolder(item.path)
-            }}
-            onCycleShuffle={cycleShuffle}
-            onAdd={() =>
-              void window.api.openFilesDialog().then((p) => {
-                if (p.length) void addPaths(p, false)
-              })
-            }
-            onClear={clearPlaylist}
-            onCycleRepeat={cycleRepeat}
+        {!fullscreen && (
+          <BookmarksPanel
+            open={settings.bookmarksOpen}
+            onToggleOpen={() => updateSettings({ bookmarksOpen: !settings.bookmarksOpen })}
           />
         )}
       </div>

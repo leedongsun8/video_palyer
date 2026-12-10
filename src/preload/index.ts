@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { IPC } from '@shared/ipc'
 import type {
+  FilterCatalog,
   MediaInfo,
   ResumeEntry,
   SavedPlaylist,
@@ -43,6 +44,15 @@ const api = {
 
   getPlaylist: (): Promise<SavedPlaylist> => ipcRenderer.invoke(IPC.getPlaylist),
   savePlaylist: (playlist: SavedPlaylist): Promise<void> => ipcRenderer.invoke(IPC.savePlaylist, playlist),
+
+  getFilterCatalog: (): Promise<FilterCatalog> => ipcRenderer.invoke(IPC.getFilterCatalog),
+  setFilterCatalog: (catalog: FilterCatalog): Promise<FilterCatalog> =>
+    ipcRenderer.invoke(IPC.setFilterCatalog, catalog),
+  syncTagsForPaths: (paths: string[]): Promise<{ catalog: FilterCatalog; tagsByPath: Record<string, string[]> }> =>
+    ipcRenderer.invoke(IPC.syncTagsForPaths, paths),
+  getVideoTags: (path: string): Promise<string[]> => ipcRenderer.invoke(IPC.getVideoTags, path),
+  setVideoTags: (path: string, tagIds: string[]): Promise<string[]> =>
+    ipcRenderer.invoke(IPC.setVideoTags, path, tagIds),
   getSeen: (paths: string[]): Promise<boolean[]> => ipcRenderer.invoke(IPC.getSeen, paths),
   markSeen: (path: string): Promise<void> => ipcRenderer.invoke(IPC.markSeen, path),
   clearSeen: (paths: string[]): Promise<void> => ipcRenderer.invoke(IPC.clearSeen, paths),

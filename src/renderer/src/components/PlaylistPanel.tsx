@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { RepeatMode, ShuffleMode } from '@shared/types'
+import type { RepeatMode, ShuffleMode, TagDef } from '@shared/types'
 import { useT } from '../lib/i18n'
 import { CloseIcon, PlusIcon, RepeatIcon, ShuffleIcon } from './Icons'
 import { Menu, MenuDivider, MenuItem } from './Menu'
@@ -17,6 +17,13 @@ interface Props {
   currentIndex: number
   repeat: RepeatMode
   shuffle: ShuffleMode
+  /** 고른 필터에 맞는 영상이 없을 때 안내 */
+  emptyMessage?: string
+  open?: boolean
+  onToggleOpen?: () => void
+  allTags?: TagDef[]
+  tagsById?: Record<string, string[]>
+  onToggleTag?: (itemId: string, tagId: string) => void
   onPlay: (index: number) => void
   onRemove: (index: number) => void
   onDelete: (index: number) => void
@@ -27,13 +34,19 @@ interface Props {
   onCycleShuffle: () => void
 }
 
-const CONTEXT_MENU_HEIGHT = 190
+const CONTEXT_MENU_HEIGHT = 280
 
 export function PlaylistPanel({
   items,
   currentIndex,
   repeat,
   shuffle,
+  emptyMessage,
+  open = true,
+  onToggleOpen,
+  allTags = [],
+  tagsById = {},
+  onToggleTag,
   onPlay,
   onRemove,
   onDelete,
@@ -63,8 +76,18 @@ export function PlaylistPanel({
     if (i >= 0) fn(i)
   }
 
+  if (!open) {
+    return (
+      <aside className="side-slot playlist-slot collapsed">
+        <button className="slot-reopen vertical" onClick={onToggleOpen} title={t('playlist')}>
+          <span>{t('playlist')}</span>
+        </button>
+      </aside>
+    )
+  }
+
   return (
-    <aside className="playlist">
+    <aside className="side-slot playlist-slot playlist">
       <header className="playlist-header">
         <span className="playlist-title">
           {t('playlist')} <span className="playlist-count">{items.length}</span>
@@ -91,10 +114,15 @@ export function PlaylistPanel({
           <button className="text-btn" onClick={onClear} disabled={items.length === 0}>
             {t('clear')}
           </button>
+          {onToggleOpen && (
+            <button className="text-btn" onClick={onToggleOpen} title={t('panelHide')}>
+              {t('panelHide')}
+            </button>
+          )}
         </div>
       </header>
       {items.length === 0 ? (
-        <div className="playlist-empty">{t('playlistEmpty')}</div>
+        <div className="playlist-empty">{emptyMessage ?? t('playlistEmpty')}</div>
       ) : (
         <ol className="playlist-list">
           {items.map((item, i) => (
@@ -142,6 +170,29 @@ export function PlaylistPanel({
           <MenuItem onClick={runContext(onPlay)}>{t('play')}</MenuItem>
           <MenuItem onClick={runContext(onShowInFolder)}>{t('showInFolder')}</MenuItem>
           <MenuItem onClick={runContext(onRemove)}>{t('remove')}</MenuItem>
+          {allTags.length > 0 && onToggleTag && contextIndex >= 0 && (
+            <>
+              <MenuDivider />
+              <div className="menu-section-label">{t('tags')}</div>
+              {allTags.map((tag) => {
+                const item = items[contextIndex]
+                const on = !!item && (tagsById[item.id] ?? []).includes(tag.id)
+                return (
+                  <MenuItem
+                    key={tag.id}
+                    selected={on}
+                    onClick={() => {
+                      const i = contextIndex
+                      setContext(null)
+                      if (i >= 0) onToggleTag(items[i].id, tag.id)
+                    }}
+                  >
+                    {tag.name}
+                  </MenuItem>
+                )
+              })}
+            </>
+          )}
           <MenuDivider />
           <MenuItem onClick={runContext(onDelete)} hint="Del">
             <span className="danger-text">{t('deleteFile')}</span>

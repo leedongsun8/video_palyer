@@ -19,6 +19,8 @@ import {
   NextIcon,
   PauseIcon,
   PlayIcon,
+  BookmarkIcon,
+  FilterIcon,
   PlaylistIcon,
   PrevIcon,
   SettingsIcon,
@@ -42,6 +44,8 @@ interface Props {
   hasPrev: boolean
   hasNext: boolean
   playlistOpen: boolean
+  filterOpen: boolean
+  bookmarksOpen: boolean
   updateStatus: UpdateStatus
   version: string
   onPrev: () => void
@@ -50,6 +54,8 @@ interface Props {
   onToggleMute: () => void
   onToggleFullscreen: () => void
   onTogglePlaylist: () => void
+  onToggleFilter: () => void
+  onToggleBookmarks: () => void
   onOpenSubtitleFile: () => void
   onSettings: (patch: Partial<Settings>) => void
   onShowHelp: () => void
@@ -269,11 +275,27 @@ export function Controls(props: Props) {
           )}
 
           <button
+            className={`icon-btn${props.filterOpen ? ' on' : ''}`}
+            title={t('filters')}
+            onClick={props.onToggleFilter}
+          >
+            <FilterIcon />
+          </button>
+
+          <button
             className={`icon-btn${props.playlistOpen ? ' on' : ''}`}
             title={t('playlist')}
             onClick={props.onTogglePlaylist}
           >
             <PlaylistIcon />
+          </button>
+
+          <button
+            className={`icon-btn${props.bookmarksOpen ? ' on' : ''}`}
+            title={t('bookmarks')}
+            onClick={props.onToggleBookmarks}
+          >
+            <BookmarkIcon />
           </button>
 
           <div className="menu-anchor">

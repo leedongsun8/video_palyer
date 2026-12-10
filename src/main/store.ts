@@ -1,18 +1,27 @@
 import { copyFileSync, existsSync, mkdirSync, promises as fs, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
-import type { ResumeEntry, SavedPlaylist, Settings } from '@shared/types'
+import type { FilterCatalog, ResumeEntry, SavedPlaylist, Settings, VideoTagMap } from '@shared/types'
 
 const DEFAULT_SETTINGS: Settings = {
   volume: 1,
   muted: false,
   language: null,
   playlistOpen: true,
+  filterOpen: true,
+  bookmarksOpen: true,
   repeat: 'none',
   shuffle: 'off',
   resumePlayback: true,
   subtitleFontSize: 32,
   updateChannel: null
+}
+
+const DEFAULT_CATALOG: FilterCatalog = {
+  tags: [],
+  filters: [],
+  activeFilterIds: [],
+  matchMode: 'any'
 }
 
 const MAX_RESUME_ENTRIES = 500
@@ -73,6 +82,8 @@ let resume: JsonFile<Record<string, ResumeEntry>>
 /** 랜덤(안 본 것만)에서 쓰는 본 기록. 경로 → 처음 연 시각 */
 let seen: JsonFile<Record<string, number>>
 let playlist: JsonFile<SavedPlaylist>
+let catalog: JsonFile<FilterCatalog>
+let videoTags: JsonFile<VideoTagMap>
 
 const FILES = ['settings.json', 'resume.json']
 /** 앱 이름이 "Video Player"였던 0.1.x 버전의 데이터 폴더 */
@@ -103,6 +114,8 @@ export function initStore(): void {
   resume = new JsonFile('resume.json', {})
   seen = new JsonFile('seen.json', {})
   playlist = new JsonFile<SavedPlaylist>('playlist.json', { paths: [], current: -1 })
+  catalog = new JsonFile<FilterCatalog>('filters.json', DEFAULT_CATALOG)
+  videoTags = new JsonFile<VideoTagMap>('video-tags.json', {})
 }
 
 export function getSettings(): Settings {
@@ -175,8 +188,37 @@ export function savePlaylist(next: SavedPlaylist): void {
   playlist.set({ paths: next.paths, current: next.current })
 }
 
+export function getFilterCatalog(): FilterCatalog {
+  return catalog.get()
+}
+
+export function setFilterCatalog(next: FilterCatalog): FilterCatalog {
+  catalog.set(next)
+  return next
+}
+
+export function getVideoTagMap(): VideoTagMap {
+  return videoTags.get()
+}
+
+export function setVideoTags(path: string, tagIds: string[]): void {
+  const all = { ...videoTags.get() }
+  const k = key(path)
+  if (tagIds.length === 0) delete all[k]
+  else all[k] = [...new Set(tagIds)]
+  videoTags.set(all)
+}
+
+export function getVideoTags(path: string): string[] {
+  return videoTags.get()[key(path)] ?? []
+}
+
+export function clearVideoTags(path: string): void {
+  setVideoTags(path, [])
+}
+
 export function flushStoreSync(): void {
-  for (const file of [settings, resume, seen, playlist]) {
+  for (const file of [settings, resume, seen, playlist, catalog, videoTags]) {
     try {
       file.flushSync()
     } catch {

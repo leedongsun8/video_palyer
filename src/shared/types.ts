@@ -60,6 +60,30 @@ export type RepeatMode = 'none' | 'all' | 'one'
 /** off: 순서대로, unseen: 안 본 것만 랜덤(다 보면 기록을 지우고 다시), random: 본 것과 상관없이 랜덤 */
 export type ShuffleMode = 'off' | 'unseen' | 'random'
 export type UpdateChannel = 'stable' | 'beta'
+/** 고른 필터들 사이: any=하나라도, all=전부 */
+export type FilterMatchMode = 'any' | 'all'
+
+export interface TagDef {
+  id: string
+  name: string
+}
+
+/** 필터 = 태그 묶음. 필터 안 태그는 OR로 맞춘다 */
+export interface FilterDef {
+  id: string
+  name: string
+  tagIds: string[]
+}
+
+export interface FilterCatalog {
+  tags: TagDef[]
+  filters: FilterDef[]
+  activeFilterIds: string[]
+  matchMode: FilterMatchMode
+}
+
+/** 영상 경로(키) → 붙인 태그 id */
+export type VideoTagMap = Record<string, string[]>
 
 /** 사용자가 고르지 않았으면, 테스트 버전(0.1.1-beta.3 등)을 설치한 사람은 테스트 채널로 본다 */
 export function effectiveUpdateChannel(setting: UpdateChannel | null, version: string): UpdateChannel {
@@ -71,6 +95,10 @@ export interface Settings {
   muted: boolean
   language: Language | null
   playlistOpen: boolean
+  /** 왼쪽 필터 패널 내용 보이기. 닫아도 자리(너비)는 유지 */
+  filterOpen: boolean
+  /** 아래 책갈피 패널 내용 보이기. 닫아도 자리(높이)는 유지 */
+  bookmarksOpen: boolean
   repeat: RepeatMode
   shuffle: ShuffleMode
   /** 다시 열 때 보던 위치부터 이어서 재생 */
