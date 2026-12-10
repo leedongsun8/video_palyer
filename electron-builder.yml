@@ -1,5 +1,7 @@
+# appId는 바꾸지 않는다: 바꾸면 이미 설치된 앱이 업데이트를 받지 못하고 따로 설치된다
 appId: com.leedongsun8.videoplayer
-productName: Video Player
+# exe·설치 폴더 이름. 한글 표시 이름은 바로가기/제어판(shortcutName, uninstallDisplayName)에서 쓴다
+productName: Sage
 copyright: Copyright © 2026 leedongsun8
 
 directories:
@@ -23,7 +25,7 @@ win:
       arch: [x64]
   icon: build/icon.png
   # GitHub는 업로드 파일 이름의 공백을 바꿔버려 업데이트 링크가 깨지므로 공백 없이
-  artifactName: VideoPlayer-Setup-${version}.${ext}
+  artifactName: Sage-Setup-${version}.${ext}
 
 nsis:
   oneClick: false
@@ -31,7 +33,8 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: Video Player
+  shortcutName: 현자
+  uninstallDisplayName: 현자 (Sage)
   deleteAppDataOnUninstall: false
 
 fileAssociations:

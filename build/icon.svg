@@ -1,15 +1,55 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#5b97ff"/>
-      <stop offset="1" stop-color="#2b4fd8"/>
+      <stop offset="0" stop-color="#3b2f7a"/>
+      <stop offset="1" stop-color="#17133a"/>
     </linearGradient>
-    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>
-      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0"/>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0.6" stop-color="#ffd86b" stop-opacity="0"/>
+      <stop offset="0.8" stop-color="#ffd86b" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#ffd86b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="beard" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d9dcef"/>
+    </linearGradient>
+    <linearGradient id="gem" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe79a"/>
+      <stop offset="1" stop-color="#f2a93b"/>
     </linearGradient>
   </defs>
+
   <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bg)"/>
-  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#shine)"/>
-  <path d="M206 160c-12-7.5-27 1.2-27 15.3v161.4c0 14.1 15 22.8 27 15.3l130-80.7c11.4-7.1 11.4-23.6 0-30.6z" fill="#ffffff"/>
+  <!-- 깨달음의 후광 -->
+  <circle cx="256" cy="200" r="150" fill="url(#halo)"/>
+
+  <!-- 머리 -->
+  <ellipse cx="256" cy="212" rx="96" ry="104" fill="#f2d3b3"/>
+
+  <!-- 이마의 재생 버튼 -->
+  <path d="M244 132v30a4 4 0 0 0 6 3.4l24-15a4 4 0 0 0 0-6.8l-24-15a4 4 0 0 0-6 3.4z" fill="url(#gem)"/>
+
+  <!-- 눈썹 -->
+  <path d="M182 194c14-16 40-18 56-6" stroke="#ffffff" stroke-width="13" stroke-linecap="round" fill="none"/>
+  <path d="M330 194c-14-16-40-18-56-6" stroke="#ffffff" stroke-width="13" stroke-linecap="round" fill="none"/>
+
+  <!-- 감은 눈 (평온) -->
+  <path d="M196 218c12 11 30 11 42 0" stroke="#4a3a2e" stroke-width="7" stroke-linecap="round" fill="none"/>
+  <path d="M274 218c12 11 30 11 42 0" stroke="#4a3a2e" stroke-width="7" stroke-linecap="round" fill="none"/>
+
+  <!-- 수염 -->
+  <path d="M162 224
+           c-22 70 6 136 54 178
+           c12 12 24 32 40 50
+           c16-18 28-38 40-50
+           c48-42 76-108 54-178
+           c-16 34-38 46-60 48
+           c-10-14-22-20-34-20
+           c-12 0-24 6-34 20
+           c-22-2-44-14-60-48z" fill="url(#beard)"/>
+  <!-- 콧수염 -->
+  <path d="M256 262c-18-14-46-14-66 6c22 2 44 0 66-6z" fill="#ffffff"/>
+  <path d="M256 262c18-14 46-14 66 6c-22 2-44 0-66-6z" fill="#ffffff"/>
+  <!-- 코 -->
+  <path d="M248 228c-4 14 0 26 8 30c8-4 12-16 8-30" fill="#e4bd98"/>
 </svg>

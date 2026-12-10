@@ -1,4 +1,6 @@
-# Video Player
+# 현자 (Sage)
+
+<img src="build/icon.png" width="96" alt="" />
 
 Windows용 설치형 동영상 플레이어입니다. Electron + React + TypeScript로 만들었고, 브라우저가 직접 재생하지 못하는 형식(MKV의 AC3 음성, AVI, HEVC 등)은 앱에 포함된 FFmpeg로 실시간 변환해 재생합니다.
 
@@ -19,9 +21,9 @@ Windows용 설치형 동영상 플레이어입니다. Electron + React + TypeScr
 
 ## 설치 (사용자)
 
-1. [Releases](https://github.com/leedongsun8/video_palyer/releases)에서 `Video Player-Setup-x.y.z.exe`를 받아 실행합니다.
+1. [Releases](https://github.com/leedongsun8/video_palyer/releases)에서 `Sage-Setup-x.y.z.exe`를 받아 실행합니다.
 2. 코드 서명을 하지 않았기 때문에 Windows SmartScreen 경고가 뜰 수 있습니다. **추가 정보 → 실행**을 누르면 됩니다.
-3. 동영상을 더블클릭으로 열려면 파일 우클릭 → **연결 프로그램 → 다른 앱 선택 → Video Player → 항상 사용**을 선택합니다.
+3. 동영상을 더블클릭으로 열려면 파일 우클릭 → **연결 프로그램 → 다른 앱 선택 → 현자 → 항상 사용**을 선택합니다.
 
 새 버전이 Releases에 올라오면 앱이 자동으로 내려받고, 다음 실행 때 설치됩니다(설정 메뉴에서 바로 재시작해 설치할 수도 있습니다).
 
@@ -29,7 +31,7 @@ Windows용 설치형 동영상 플레이어입니다. Electron + React + TypeScr
 
 코드를 수정해 GitHub에 올릴 때마다 테스트 버전(예: `0.1.1-beta.7`)이 Releases에 **Pre-release**로 자동으로 올라갑니다.
 
-1. 처음 한 번만 [Releases](https://github.com/leedongsun8/video_palyer/releases)에서 가장 위의 테스트 버전 `VideoPlayer-Setup-….exe`를 받아 설치합니다.
+1. 처음 한 번만 [Releases](https://github.com/leedongsun8/video_palyer/releases)에서 가장 위의 테스트 버전 `Sage-Setup-….exe`를 받아 설치합니다.
 2. 그다음부터는 앱을 켜 두면 새 테스트 버전을 알아서 내려받습니다. 화면에 뜨는 **지금 재시작하여 설치**를 누르거나, 앱을 껐다 켜면 적용됩니다.
 3. 테스트 버전을 설치하면 업데이트 채널이 자동으로 **테스트**가 됩니다. 설정 → 업데이트에서 **정식**으로 바꾸면 다음 정식 버전부터 정식 버전만 받습니다.
 

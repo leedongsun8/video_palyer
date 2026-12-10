@@ -4,7 +4,8 @@ AI 코딩 도구(Claude Code, Cursor, Codex 등)와 사람이 이 저장소에�
 
 ## 제품
 
-- Windows용 설치형 동영상 플레이어. 개인/지인 배포(GitHub Releases), 자동 업데이트 지원
+- 이름: **현자 (Sage)**. 화면 표시 이름은 i18n의 `appName`(ko: 현자, en: Sage), exe·설치 폴더·userData 폴더 이름은 `productName: Sage`. `appId`는 자동 업데이트가 이어지도록 절대 바꾸지 않는다. 예전 이름(Video Player)의 설정은 `store.ts`의 `migrateLegacyData`가 옮긴다.
+- 성인 영상 시청자를 주 대상으로 하는 Windows용 설치형 동영상 플레이어. 개인/지인 배포(GitHub Releases), 자동 업데이트 지원
 - 미니멀 다크 UI, 한국어/영어
 
 ## 기술 스택

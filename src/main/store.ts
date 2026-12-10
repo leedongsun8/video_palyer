@@ -1,4 +1,4 @@
-import { promises as fs, readFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, promises as fs, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
 import type { ResumeEntry, Settings } from '@shared/types'
@@ -52,7 +52,31 @@ class JsonFile<T extends object> {
 let settings: JsonFile<Settings>
 let resume: JsonFile<Record<string, ResumeEntry>>
 
+const FILES = ['settings.json', 'resume.json']
+/** 앱 이름이 "Video Player"였던 0.1.x 버전의 데이터 폴더 */
+const LEGACY_DIR_NAMES = ['Video Player']
+
+/** 이름을 바꾸면 userData 폴더도 바뀌므로, 처음 실행할 때 예전 설정과 이어보기 기록을 가져온다 */
+function migrateLegacyData(): void {
+  const dir = app.getPath('userData')
+  if (FILES.some((f) => existsSync(join(dir, f)))) return
+  for (const name of LEGACY_DIR_NAMES) {
+    const legacy = join(app.getPath('appData'), name)
+    if (legacy === dir || !FILES.some((f) => existsSync(join(legacy, f)))) continue
+    try {
+      mkdirSync(dir, { recursive: true })
+      for (const f of FILES) {
+        if (existsSync(join(legacy, f))) copyFileSync(join(legacy, f), join(dir, f))
+      }
+    } catch {
+      /* 옮기지 못해도 기본값으로 시작하면 된다 */
+    }
+    return
+  }
+}
+
 export function initStore(): void {
+  migrateLegacyData()
   settings = new JsonFile('settings.json', DEFAULT_SETTINGS)
   resume = new JsonFile('resume.json', {})
 }

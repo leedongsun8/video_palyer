@@ -1,8 +1,8 @@
 {
   "name": "video-player",
-  "productName": "Video Player",
+  "productName": "Sage",
   "version": "0.1.0",
-  "description": "Windows용 설치형 동영상 플레이어 (Electron + React + FFmpeg)",
+  "description": "현자(Sage) - Windows용 설치형 동영상 플레이어 (Electron + React + FFmpeg)",
   "author": "leedongsun8",
   "license": "UNLICENSED",
   "private": true,
