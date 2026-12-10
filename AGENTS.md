@@ -5,7 +5,9 @@ AI 코딩 도구(Claude Code, Cursor, Codex 등)와 사람이 이 저장소에�
 ## 제품
 
 - 이름: **현자 (Sage)**. 화면 표시 이름은 i18n의 `appName`(ko: 현자, en: Sage), exe·설치 폴더·userData 폴더 이름은 `productName: Sage`. `appId`는 자동 업데이트가 이어지도록 절대 바꾸지 않는다. 예전 이름(Video Player)의 설정은 `store.ts`의 `migrateLegacyData`가 옮긴다.
-- 성인 영상 시청자를 주 대상으로 하는 Windows용 설치형 동영상 플레이어. 개인/지인 배포(GitHub Releases), 자동 업데이트 지원
+- 성인 영상 시청용 Windows 설치형 동영상 플레이어. **사용자 한 명이 혼자 쓰는 개인용**이다. 다른 사람을 위한 배포·온보딩·코드 서명은 고려하지 않고, 기능은 사용자 본인이 쓰기 편한지를 기준으로 정한다.
+- 저장소는 공개로 두고 GitHub Releases의 테스트 버전(pre-release)으로 자동 업데이트한다. 저장소를 비공개로 바꾸면 자동 업데이트가 끊기므로 바꾸지 않는다.
+- 작업은 기능마다 브랜치를 만들어 직전 PR 위에 쌓는다(stacked PR).
 - 미니멀 다크 UI, 한국어/영어
 
 ## 기술 스택
@@ -84,4 +86,4 @@ npm run build && npm run test:e2e   # Linux에서는 화면이 없으면 xvfb-ru
 - 업데이트 채널(`Settings.updateChannel`): 정식은 최신 정식 Release만, 테스트는 pre-release 포함 가장 최근 것을 받는다. 설정하지 않았으면 설치된 버전이 테스트 버전일 때 테스트 채널(`effectiveUpdateChannel`).
 - 앱은 시작 3초 후 업데이트를 확인하고, 내려받은 업데이트는 종료할 때(또는 "지금 재시작하여 설치") 설치한다.
 - 설치 파일 이름에 공백을 넣지 않는다 (GitHub가 업로드 시 바꿔서 업데이트 링크가 깨진다).
-- 코드 서명은 하지 않는다(개인 배포). 서명하려면 `electron-builder.yml`의 `win`에 인증서 설정을 추가한다.
+- 코드 서명은 하지 않는다(개인용). 서명하려면 `electron-builder.yml`의 `win`에 인증서 설정을 추가한다.
