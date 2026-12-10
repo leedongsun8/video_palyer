@@ -62,3 +62,14 @@ export function fallbackMode(mode: PlaybackMode, videoCodec?: string): PlaybackM
 export function canRemux(videoCodec?: string): boolean {
   return !videoCodec || REMUXABLE_VIDEO.includes(videoCodec)
 }
+
+/** ffprobe의 "30000/1001" 같은 프레임 속도를 숫자로. 알 수 없으면 undefined */
+export function parseFrameRate(...rates: (string | undefined)[]): number | undefined {
+  for (const rate of rates) {
+    if (!rate) continue
+    const [n, d = '1'] = rate.split('/')
+    const fps = Number(n) / Number(d)
+    if (Number.isFinite(fps) && fps > 1 && fps <= 1000) return fps
+  }
+  return undefined
+}

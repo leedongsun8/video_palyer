@@ -4,7 +4,9 @@ import { CloseIcon } from './Icons'
 const SHORTCUTS: [string, TKey][] = [
   ['Space / K', 'kPlayPause'],
   ['← / →', 'kSeek'],
-  ['Ctrl + ← / →', 'kSeekLong'],
+  ['Shift + ← / →', 'kSeekLong'],
+  ['Ctrl + ← / →', 'kSeekMinute'],
+  ['Alt + ← / →', 'kSeekFrame'],
   ['↑ / ↓', 'kVolume'],
   ['M', 'kMute'],
   ['F / Enter', 'kFullscreen'],

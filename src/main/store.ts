@@ -10,6 +10,7 @@ const DEFAULT_SETTINGS: Settings = {
   playlistOpen: true,
   repeat: 'none',
   shuffle: 'off',
+  resumePlayback: true,
   subtitleFontSize: 32,
   updateChannel: null
 }

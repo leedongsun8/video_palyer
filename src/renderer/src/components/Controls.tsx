@@ -329,6 +329,20 @@ export function Controls(props: Props) {
                   </div>
                 </div>
                 <div className="menu-row">
+                  <span>{t('resumePlayback')}</span>
+                  <div className="segmented">
+                    {[true, false].map((on) => (
+                      <button
+                        key={String(on)}
+                        className={settings.resumePlayback === on ? 'active' : ''}
+                        onClick={() => props.onSettings({ resumePlayback: on })}
+                      >
+                        {on ? t('on') : t('off')}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="menu-row">
                   <span>{t('updateChannel')}</span>
                   <div className="segmented">
                     {(['stable', 'beta'] as UpdateChannel[]).map((c) => (

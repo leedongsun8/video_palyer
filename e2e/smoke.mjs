@@ -13,6 +13,7 @@ const OUT = join(import.meta.dirname, 'output')
 const userData = mkdtempSync(join(tmpdir(), 'video-player-e2e-'))
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const near = (a, b, tol) => Math.abs(a - b) <= tol
 const results = []
 const check = (name, ok, detail) => {
   results.push({ name, ok })
@@ -243,6 +244,74 @@ try {
   await click('.toast .text-btn.primary')
   s = await state()
   check('처음부터 버튼', s.t < 2 && !s.toast, s)
+
+  // 7-1) 탐색 단축키: Shift 30초, Ctrl 1분, Alt 1프레임
+  await page.keyboard.press('Space')
+  await sleep(200)
+  const setTime = (t) => page.evaluate((t) => (document.querySelector('video').currentTime = t), t)
+  await setTime(5)
+  await sleep(300)
+  await page.keyboard.press('Shift+ArrowRight')
+  await sleep(400)
+  const t30 = (await state()).t
+  await page.keyboard.press('Control+ArrowRight')
+  await sleep(400)
+  const t60 = (await state()).t
+  await page.keyboard.press('Control+ArrowLeft')
+  await sleep(400)
+  const tBack = (await state()).t
+  check('Shift+→ 30초, Ctrl+→ 1분(끝에서 멈춤), Ctrl+← 1분', near(t30, 35, 0.6) && t60 >= 59 && near(tBack, t60 - 60 < 0 ? 0 : t60 - 60, 0.6), {
+    t30,
+    t60,
+    tBack
+  })
+  await setTime(10)
+  await sleep(300)
+  await page.keyboard.press('Space')
+  await sleep(500)
+  // 01 기본 H264.mp4는 30fps로 만든다(make-media.mjs)
+  const fps = 30
+  await page.keyboard.press('Alt+ArrowRight')
+  await sleep(400)
+  const stepStart = (await state()).t
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('Alt+ArrowRight')
+    await sleep(150)
+  }
+  await sleep(300)
+  s = await state()
+  const forward = Math.round((s.t - stepStart) * fps)
+  await page.keyboard.press('Alt+ArrowLeft')
+  await sleep(400)
+  const back = Math.round(((await state()).t - s.t) * fps)
+  check('Alt+→/← 1프레임씩, 일시정지', s.paused && forward === 3 && back === -1, {
+    before: stepStart,
+    after: s.t,
+    forward,
+    back
+  })
+
+  // 7-2) 이어서 재생 끄기/켜기
+  const firstItem = page.locator('.playlist-item').first()
+  await click('button[title="설정"]')
+  await click('.menu-row:has-text("이어서 재생") button:has-text("끔")')
+  await page.keyboard.press('Escape')
+  await setTime(25)
+  await sleep(300)
+  await moveTo(firstItem)
+  await firstItem.dblclick()
+  s = await waitFor((s) => s.title === '01 기본 H264.mp4' && s.t < 3 && s.t > 0)
+  check('이어서 재생 끔 → 처음부터, 알림 없음', s.t < 3 && !s.toast, s)
+  await click('button[title="설정"]')
+  await click('.menu-row:has-text("이어서 재생") button:has-text("켬")')
+  await page.keyboard.press('Escape')
+  await setTime(30)
+  await sleep(300)
+  await moveTo(firstItem)
+  await firstItem.dblclick()
+  s = await waitFor((s) => s.title === '01 기본 H264.mp4' && !!s.toast)
+  check('이어서 재생 켬 → 보던 곳부터', s.t >= 29 && !!s.toast, s)
+  await click('.toast .text-btn.primary')
 
   // 8) 도움말 / 언어 / 전체화면
   await page.keyboard.press('F1')
