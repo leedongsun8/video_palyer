@@ -101,7 +101,7 @@ const seenBefore = new Set([afterRestart, third])
 await app.close()
 await launch()
 await openFolder()
-s = await waitTitle(() => true)
+s = await waitTitle((s) => !s.paused)
 const firstAfterRelaunch = s.title
 s = await state()
 check(
@@ -181,6 +181,35 @@ check(
   !existsSync(join(folder, '가.mp4')) && !s.items.includes('가.mp4') && s.title === playing && !s.paused,
   s
 )
+
+// 9. 껐다 켜도 재생목록 유지. 보던 영상은 보던 곳에서 일시정지로 열리고, 그사이 지운 파일은 빠진다
+await page.evaluate(() => (document.querySelector('video').currentTime = 20))
+await sleep(500)
+s = await state()
+const listBefore = s.items
+const playingBefore = s.title
+const goneOutside = listBefore.find((n) => n !== playingBefore)
+await app.close()
+rmSync(join(folder, goneOutside))
+await launch()
+s = await waitTitle((s) => s.title === playingBefore && s.t >= 19)
+await sleep(500)
+s = await state()
+check(
+  '다시 켜면 재생목록 유지, 보던 영상은 보던 곳에서 일시정지, 밖에서 지운 파일은 빠짐',
+  JSON.stringify(s.items) === JSON.stringify(listBefore.filter((n) => n !== goneOutside)) &&
+    s.title === playingBefore &&
+    s.paused &&
+    s.t >= 19,
+  { listBefore, goneOutside, s }
+)
+
+// 10. 이미 목록에 있는 파일을 다시 열어도 겹쳐 들어가지 않는다
+const countRestored = s.items.length
+await openFolder()
+await sleep(1000)
+s = await state()
+check('같은 폴더를 다시 열어도 목록이 겹치지 않음', s.items.length === countRestored && !s.paused, s)
 
 await app.close()
 rmSync(userData, { recursive: true, force: true })
