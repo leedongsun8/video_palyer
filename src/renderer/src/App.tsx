@@ -928,6 +928,11 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
                   if (paths.length) void addPaths(paths, false)
                 })
               }
+              onAddFolder={() =>
+                void window.api.openFolderDialog().then((paths) => {
+                  if (paths.length) void addPaths(paths, false)
+                })
+              }
               onClear={clearPlaylist}
               onCycleRepeat={cycleRepeat}
             />
