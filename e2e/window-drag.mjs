@@ -1,0 +1,234 @@
+// 영상 화면 클릭/더블클릭/끌기로 창을 다루는 동작을 실제 마우스로 확인한다.
+// 창 이동은 main 프로세스가 실제 커서 위치를 따라가므로 Playwright 가상 마우스가 아닌 xdotool을 쓴다.
+// 필요: X11 데스크톱(창 관리자 포함) + xdotool
+// 사용법: npm run build && node e2e/window-drag.mjs
+import { _electron as electron } from 'playwright'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { FILES, makeMedia } from './make-media.mjs'
+
+makeMedia()
+const userData = mkdtempSync(join(tmpdir(), 'sage-drag-e2e-'))
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const xdo = (...args) => execFileSync('xdotool', args.map(String))
+
+const results = []
+const check = (name, ok, detail) => {
+  results.push({ name, ok })
+  console.log(ok ? 'PASS' : 'FAIL', name, JSON.stringify(detail))
+}
+
+const app = await electron.launch({
+  cwd: join(import.meta.dirname, '..'),
+  args: ['.', '--no-sandbox', FILES.mp4],
+  env: { ...process.env, VP_USER_DATA: userData }
+})
+const page = await app.firstWindow()
+page.on('pageerror', (e) => console.log('[pageerror]', e))
+await page.waitForSelector('video')
+
+const win = () =>
+  app.evaluate(({ BrowserWindow, screen }) => {
+    const w = BrowserWindow.getAllWindows()[0]
+    const d = screen.getPrimaryDisplay()
+    return {
+      bounds: w.getBounds(),
+      fullscreen: w.isFullScreen(),
+      maximized: w.isMaximized(),
+      workArea: d.workArea,
+      screen: d.bounds
+    }
+  })
+const paused = () => page.evaluate(() => document.querySelector('video').paused)
+const setBounds = (b) =>
+  app.evaluate(({ BrowserWindow }, b) => BrowserWindow.getAllWindows()[0].setBounds(b), b)
+
+/** 영상 화면 한가운데의 화면 좌표 */
+async function stageCenter() {
+  const box = await page.evaluate(() => {
+    const r = document.querySelector('.stage').getBoundingClientRect()
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+  })
+  const { bounds } = await win()
+  return { x: Math.round(bounds.x + box.x), y: Math.round(bounds.y + box.y) }
+}
+
+async function clickAt(p) {
+  xdo('mousemove', '--sync', p.x, p.y)
+  xdo('click', 1)
+}
+
+async function drag(from, to, steps = 20) {
+  xdo('mousemove', '--sync', from.x, from.y)
+  xdo('mousedown', 1)
+  await sleep(50)
+  for (let i = 1; i <= steps; i++) {
+    const x = Math.round(from.x + ((to.x - from.x) * i) / steps)
+    const y = Math.round(from.y + ((to.y - from.y) * i) / steps)
+    xdo('mousemove', x, y)
+    await sleep(30)
+  }
+  await sleep(150)
+  xdo('mouseup', 1)
+  await sleep(600)
+}
+
+const near = (a, b, tol = 12) => Math.abs(a - b) <= tol
+
+await page.waitForFunction(() => {
+  const v = document.querySelector('video')
+  return !v.paused && v.currentTime > 0.3
+}, null, { timeout: 20000 })
+
+const NORMAL = { x: 200, y: 150, width: 1000, height: 600 }
+await setBounds(NORMAL)
+await sleep(500)
+
+// 1. 한 번 클릭: 더블클릭인지 기다렸다가 일시정지
+let c = await stageCenter()
+await clickAt(c)
+await sleep(100)
+const stillPlaying = !(await paused())
+await sleep(400)
+check('클릭 → 잠시 뒤 일시정지', stillPlaying && (await paused()), { stillPlaying })
+await clickAt(c)
+await sleep(500)
+check('다시 클릭 → 재생', !(await paused()), {})
+
+// 2. 더블클릭: 전체화면, 재생 상태는 그대로
+xdo('mousemove', '--sync', c.x, c.y)
+xdo('click', '--repeat', 2, '--delay', 80, 1)
+await sleep(1200)
+let w = await win()
+check('더블클릭 → 전체화면, 재생 유지', w.fullscreen && !(await paused()), w)
+
+// 3. 전체화면에서 끌기 → 전체화면 해제 + 원래 크기로 커서를 따라옴
+c = { x: Math.round(w.screen.width / 2), y: Math.round(w.screen.height / 2) }
+let to = { x: c.x + 150, y: c.y + 80 }
+await drag(c, to)
+w = await win()
+check(
+  '전체화면에서 끌기 → 해제 후 원래 크기로 이동',
+  !w.fullscreen &&
+    near(w.bounds.width, NORMAL.width) &&
+    near(w.bounds.height, NORMAL.height) &&
+    near(w.bounds.x + w.bounds.width / 2, to.x, 30) &&
+    !(await paused()),
+  w.bounds
+)
+
+// 4. 보통 창 끌기 → 같은 거리만큼 이동, 크기 그대로, 재생 상태 그대로
+await setBounds(NORMAL)
+await sleep(400)
+const start = (await win()).bounds
+c = await stageCenter()
+await drag(c, { x: c.x - 120, y: c.y + 60 })
+w = await win()
+check(
+  '끌기 → 창 이동, 크기·재생 유지',
+  near(w.bounds.x, start.x - 120, 4) &&
+    near(w.bounds.y, start.y + 60, 4) &&
+    w.bounds.width === start.width &&
+    w.bounds.height === start.height &&
+    !(await paused()),
+  { start, end: w.bounds }
+)
+// 여러 번 끌어도 크기가 조금씩 커지지 않는다
+for (let i = 0; i < 3; i++) {
+  c = await stageCenter()
+  await drag(c, { x: c.x + 40, y: c.y + 20 }, 8)
+}
+w = await win()
+check('여러 번 끌어도 크기 그대로', w.bounds.width === start.width && w.bounds.height === start.height, w.bounds)
+
+// 5. 조금만 움직이고 떼면(5px 미만) 클릭으로 처리
+const before = w.bounds
+c = await stageCenter()
+await drag(c, { x: c.x + 3, y: c.y + 2 }, 3)
+await sleep(300)
+w = await win()
+check('3px 움직임은 클릭 → 일시정지, 창 그대로', (await paused()) && w.bounds.x === before.x, w.bounds)
+await clickAt(c)
+await sleep(500)
+
+// 6. 왼쪽 끝에 놓기 → 왼쪽 반 화면
+c = await stageCenter()
+await drag(c, { x: w.screen.x, y: c.y })
+w = await win()
+const leftHalf = { x: w.workArea.x, width: Math.floor(w.workArea.width / 2) }
+check(
+  '왼쪽 끝 → 왼쪽 반 화면',
+  near(w.bounds.x, leftHalf.x) && near(w.bounds.width, leftHalf.width) && near(w.bounds.height, w.workArea.height),
+  { bounds: w.bounds, workArea: w.workArea }
+)
+
+// 7. 반 화면에서 끌기 → 원래 크기로
+c = await stageCenter()
+await drag(c, { x: c.x + 300, y: c.y })
+w = await win()
+check('반 화면에서 끌기 → 원래 크기', near(w.bounds.width, NORMAL.width) && near(w.bounds.height, NORMAL.height), w.bounds)
+
+// 8. 오른쪽 끝 → 오른쪽 반 화면
+c = await stageCenter()
+await drag(c, { x: w.screen.x + w.screen.width - 1, y: c.y })
+w = await win()
+check(
+  '오른쪽 끝 → 오른쪽 반 화면',
+  near(w.bounds.x + w.bounds.width, w.workArea.x + w.workArea.width) &&
+    near(w.bounds.width, w.workArea.width - Math.floor(w.workArea.width / 2)),
+  w.bounds
+)
+
+// 9. 위쪽 끝 → 최대화
+c = await stageCenter()
+await drag(c, { x: c.x - 200, y: w.screen.y })
+w = await win()
+check('위쪽 끝 → 최대화', w.maximized, w)
+
+// 10. 최대화 상태에서 끌기 → 원래 크기로 커서를 따라옴
+c = await stageCenter()
+to = { x: c.x - 100, y: c.y + 100 }
+await drag(c, to)
+w = await win()
+check(
+  '최대화에서 끌기 → 원래 크기로 이동',
+  !w.maximized && near(w.bounds.width, NORMAL.width) && near(w.bounds.height, NORMAL.height),
+  w.bounds
+)
+
+// 11. 버튼 위에서 끌면 창이 움직이지 않는다
+const btn = await page.evaluate(() => {
+  const r = document.querySelector('.controls button').getBoundingClientRect()
+  return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+})
+w = await win()
+const btnPoint = { x: Math.round(w.bounds.x + btn.x), y: Math.round(w.bounds.y + btn.y) }
+const beforeBtn = w.bounds
+await drag(btnPoint, { x: btnPoint.x + 100, y: btnPoint.y - 100 })
+w = await win()
+check('조작 버튼에서 끌기 → 창 이동 안 함', w.bounds.x === beforeBtn.x && w.bounds.y === beforeBtn.y, w.bounds)
+
+// 12. 탐색 바를 끌면 탐색만 하고 창은 움직이지 않으며 일시정지되지도 않는다
+const bar = await page.evaluate(() => {
+  const r = document.querySelector('.seekbar').getBoundingClientRect()
+  return { x: r.x + r.width * 0.2, y: r.y + r.height / 2, w: r.width }
+})
+w = await win()
+const barPoint = { x: Math.round(w.bounds.x + bar.x), y: Math.round(w.bounds.y + bar.y) }
+const beforeBar = w.bounds
+await drag(barPoint, { x: barPoint.x + Math.round(bar.w * 0.3), y: barPoint.y - 40 })
+await sleep(300)
+w = await win()
+check(
+  '탐색 바 끌기 → 창 이동·일시정지 없음',
+  w.bounds.x === beforeBar.x && w.bounds.y === beforeBar.y && !(await paused()),
+  w.bounds
+)
+
+await app.close()
+rmSync(userData, { recursive: true, force: true })
+const failed = results.filter((r) => !r.ok)
+console.log(`\n${results.length - failed.length}/${results.length} passed`)
+process.exit(failed.length ? 1 : 0)

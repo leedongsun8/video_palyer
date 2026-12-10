@@ -17,6 +17,7 @@ import {
   setSettings
 } from './store'
 import { applyUpdateChannel, checkForUpdates, initUpdater, installUpdate } from './updater'
+import { endWindowDrag, startWindowDrag } from './windowDrag'
 
 // E2E 테스트가 실제 사용자 설정/이어보기 기록을 건드리지 않도록 분리
 if (process.env['VP_USER_DATA']) app.setPath('userData', process.env['VP_USER_DATA'])
@@ -147,6 +148,14 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle(IPC.setFullscreen, (_e, value: boolean) => win().setFullScreen(value))
     ipcMain.handle(IPC.isFullscreen, () => win().isFullScreen())
     ipcMain.handle(IPC.setTitle, (_e, title: string) => win().setTitle(title))
+    ipcMain.on(IPC.startWindowDrag, (e) => {
+      const w = BrowserWindow.fromWebContents(e.sender)
+      if (w) void startWindowDrag(w)
+    })
+    ipcMain.on(IPC.endWindowDrag, (e) => {
+      const w = BrowserWindow.fromWebContents(e.sender)
+      if (w) endWindowDrag(w)
+    })
     ipcMain.handle(IPC.getVersion, () => app.getVersion())
     ipcMain.handle(IPC.takePendingFiles, () => {
       const files = pendingFiles

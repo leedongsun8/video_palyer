@@ -42,6 +42,8 @@ const api = {
   setFullscreen: (value: boolean): Promise<void> => ipcRenderer.invoke(IPC.setFullscreen, value),
   isFullscreen: (): Promise<boolean> => ipcRenderer.invoke(IPC.isFullscreen),
   setTitle: (title: string): Promise<void> => ipcRenderer.invoke(IPC.setTitle, title),
+  startWindowDrag: (): void => ipcRenderer.send(IPC.startWindowDrag),
+  endWindowDrag: (): void => ipcRenderer.send(IPC.endWindowDrag),
   getVersion: (): Promise<string> => ipcRenderer.invoke(IPC.getVersion),
   takePendingFiles: (): Promise<string[]> => ipcRenderer.invoke(IPC.takePendingFiles),
 

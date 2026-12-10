@@ -81,7 +81,12 @@ const ko = {
   kSubToggle: '자막 켜기 / 끄기',
   kPlaylist: '재생목록 열기 / 닫기',
   kOpen: '파일 열기',
-  kHelp: '단축키 도움말'
+  kHelp: '단축키 도움말',
+  kMoveWindow: '창 이동 (화면 끝에 놓으면 붙기)',
+  mClick: '화면 클릭',
+  mDoubleClick: '화면 더블클릭',
+  mDrag: '화면 누르고 끌기',
+  mWheel: '마우스 휠'
 }
 
 type Dict = typeof ko
@@ -166,7 +171,12 @@ const en: Dict = {
   kSubToggle: 'Toggle subtitles',
   kPlaylist: 'Toggle playlist',
   kOpen: 'Open files',
-  kHelp: 'Shortcut help'
+  kHelp: 'Shortcut help',
+  kMoveWindow: 'Move window (snaps at screen edges)',
+  mClick: 'Click video',
+  mDoubleClick: 'Double-click video',
+  mDrag: 'Drag video',
+  mWheel: 'Mouse wheel'
 }
 
 const dictionaries: Record<Language, Dict> = { ko, en }

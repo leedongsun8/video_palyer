@@ -19,6 +19,13 @@ const SHORTCUTS: [string, TKey][] = [
   ['F1', 'kHelp']
 ]
 
+const MOUSE: [TKey, TKey][] = [
+  ['mClick', 'kPlayPause'],
+  ['mDoubleClick', 'kFullscreen'],
+  ['mDrag', 'kMoveWindow'],
+  ['mWheel', 'kVolume']
+]
+
 export function HelpDialog({ onClose }: { onClose: () => void }) {
   const t = useT()
   return (
@@ -36,6 +43,14 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
               <tr key={label}>
                 <td>
                   <kbd>{keys}</kbd>
+                </td>
+                <td>{t(label)}</td>
+              </tr>
+            ))}
+            {MOUSE.map(([action, label]) => (
+              <tr key={action}>
+                <td>
+                  <kbd>{t(action)}</kbd>
                 </td>
                 <td>{t(label)}</td>
               </tr>
