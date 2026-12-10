@@ -19,6 +19,7 @@ function subscribe<T>(channel: string, cb: (value: T) => void): () => void {
 /** renderer가 사용할 수 있는 기능 전체. renderer는 Node/Electron에 직접 접근하지 않는다. */
 const api = {
   openFilesDialog: (): Promise<string[]> => ipcRenderer.invoke(IPC.openFilesDialog),
+  openFolderDialog: (): Promise<string[]> => ipcRenderer.invoke(IPC.openFolderDialog),
   openSubtitleDialog: (): Promise<string | null> => ipcRenderer.invoke(IPC.openSubtitleDialog),
   expandPaths: (paths: string[]): Promise<string[]> => ipcRenderer.invoke(IPC.expandPaths, paths),
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),

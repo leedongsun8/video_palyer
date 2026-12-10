@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { RepeatMode, ShuffleMode, TagDef } from '@shared/types'
 import { useT } from '../lib/i18n'
-import { CloseIcon, PlusIcon, RepeatIcon, ShuffleIcon } from './Icons'
+import { CloseIcon, FolderOpenIcon, PlusIcon, RepeatIcon, ShuffleIcon } from './Icons'
 import { Menu, MenuDivider, MenuItem } from './Menu'
 
 export interface PlaylistItem {
@@ -29,6 +29,7 @@ interface Props {
   onDelete: (index: number) => void
   onShowInFolder: (index: number) => void
   onAdd: () => void
+  onAddFolder: () => void
   onClear: () => void
   onCycleRepeat: () => void
   onCycleShuffle: () => void
@@ -52,6 +53,7 @@ export function PlaylistPanel({
   onDelete,
   onShowInFolder,
   onAdd,
+  onAddFolder,
   onClear,
   onCycleRepeat,
   onCycleShuffle
@@ -110,6 +112,9 @@ export function PlaylistPanel({
           </button>
           <button className="icon-btn small" title={t('addFiles')} onClick={onAdd}>
             <PlusIcon />
+          </button>
+          <button className="icon-btn small" title={t('addFolder')} onClick={onAddFolder}>
+            <FolderOpenIcon size={16} />
           </button>
           <button className="text-btn" onClick={onClear} disabled={items.length === 0}>
             {t('clear')}

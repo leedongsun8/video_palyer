@@ -211,9 +211,26 @@ await sleep(1000)
 s = await state()
 check('같은 폴더를 다시 열어도 목록이 겹치지 않음', s.items.length === countRestored && !s.paused, s)
 
+// 11. 폴더 추가 시 하위 폴더 영상까지 포함
+const nestedRoot = mkdtempSync(join(tmpdir(), 'sage-nested-'))
+mkdirSync(join(nestedRoot, '하위'), { recursive: true })
+copyFileSync(FILES.mp4, join(nestedRoot, '상위.mp4'))
+copyFileSync(FILES.mp4, join(nestedRoot, '하위', '깊은.mp4'))
+await app.evaluate(({ BrowserWindow }, paths) => {
+  BrowserWindow.getAllWindows()[0].webContents.send('event:open-files', paths)
+}, [nestedRoot])
+await sleep(1200)
+s = await state()
+check(
+  '폴더(하위 포함) 추가 → 상위·하위 영상 모두 목록에',
+  s.items.includes('상위.mp4') && s.items.includes('깊은.mp4'),
+  s.items
+)
+
 await app.close()
 rmSync(userData, { recursive: true, force: true })
 rmSync(folder, { recursive: true, force: true })
+rmSync(nestedRoot, { recursive: true, force: true })
 const failed = results.filter((r) => !r.ok)
 console.log(`\n${results.length - failed.length}/${results.length} passed`)
 process.exit(failed.length ? 1 : 0)

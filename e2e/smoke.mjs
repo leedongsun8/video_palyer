@@ -156,6 +156,8 @@ try {
   await page.keyboard.press('Space')
   await sleep(300)
   check('Space 일시정지', (await state()).paused)
+  const seekH = await page.evaluate(() => document.querySelector('.seekbar')?.getBoundingClientRect().height ?? 0)
+  check('탐색 바 누르는 영역이 넓음(28px+)', seekH >= 28, { seekH })
   await page.keyboard.press('Space')
   await page.keyboard.press(']')
   await sleep(200)

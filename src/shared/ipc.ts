@@ -1,6 +1,7 @@
 /** main ↔ renderer IPC 채널 이름. 양쪽에서 이 상수만 사용한다. */
 export const IPC = {
   openFilesDialog: 'dialog:open-files',
+  openFolderDialog: 'dialog:open-folder',
   openSubtitleDialog: 'dialog:open-subtitle',
   expandPaths: 'fs:expand-paths',
   probe: 'media:probe',

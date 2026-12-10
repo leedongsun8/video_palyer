@@ -1,4 +1,4 @@
-import { promises as fs, existsSync, statSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
 import { IPC } from '@shared/ipc'
@@ -25,6 +25,7 @@ import {
   setSettings
 } from './store'
 import { assignVideoTags, syncTagsForPaths } from './tags'
+import { expandPaths } from './expandPaths'
 import { trashMedia } from './trash'
 import { applyUpdateChannel, checkForUpdates, initUpdater, installUpdate } from './updater'
 import { endWindowDrag, startWindowDrag } from './windowDrag'
@@ -124,6 +125,13 @@ if (!app.requestSingleInstanceLock()) {
       return result.canceled ? [] : result.filePaths
     })
 
+    ipcMain.handle(IPC.openFolderDialog, async () => {
+      const result = await dialog.showOpenDialog(win(), {
+        properties: ['openDirectory', 'multiSelections']
+      })
+      return result.canceled ? [] : result.filePaths
+    })
+
     ipcMain.handle(IPC.openSubtitleDialog, async () => {
       const result = await dialog.showOpenDialog(win(), {
         properties: ['openFile'],
@@ -196,23 +204,3 @@ function filesFromArgv(argv: string[]): string[] {
     .filter((p) => existsSync(p) && statSync(p).isFile() && isMediaPath(p))
 }
 
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
-
-/** 파일과 폴더가 섞인 목록을 재생 가능한 파일 목록으로 펼친다 (폴더는 한 단계만) */
-async function expandPaths(paths: string[]): Promise<string[]> {
-  const out: string[] = []
-  for (const p of paths) {
-    try {
-      const st = await fs.stat(p)
-      if (st.isDirectory()) {
-        const names = (await fs.readdir(p)).filter(isMediaPath).sort(collator.compare)
-        out.push(...names.map((n) => join(p, n)))
-      } else if (isMediaPath(p)) {
-        out.push(p)
-      }
-    } catch {
-      /* 접근할 수 없는 경로는 건너뛴다 */
-    }
-  }
-  return out
-}
