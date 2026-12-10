@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Language, RepeatMode, Settings, UpdateStatus } from '@shared/types'
 import type { Player } from '../hooks/usePlayer'
+import { useSeekPreview } from '../hooks/useSeekPreview'
 import { sourceId, type Subtitles } from '../hooks/useSubtitles'
 import { formatTime } from '../lib/format'
 import { useT, type TFunction } from '../lib/i18n'
@@ -61,6 +62,8 @@ export function Controls(props: Props) {
   const close = (): void => setMenu(null)
   const info = player.info
   const disabled = !info
+  const hasVideo = !!info?.videoCodec
+  const preview = useSeekPreview(info?.path ?? null, player.duration, hasVideo)
 
   return (
     <div
@@ -73,6 +76,15 @@ export function Controls(props: Props) {
         duration={player.duration}
         bufferedEnd={player.bufferedEnd}
         onSeek={player.seek}
+        preview={
+          hasVideo
+            ? {
+                url: preview.url,
+                aspect: info.width && info.height ? info.width / info.height : 16 / 9,
+                request: preview.request
+              }
+            : undefined
+        }
       />
       <div className="controls-row">
         <div className="controls-group">
