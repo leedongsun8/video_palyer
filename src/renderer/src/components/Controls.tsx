@@ -1,5 +1,12 @@
 import { useState } from 'react'
-import type { Language, RepeatMode, Settings, UpdateStatus } from '@shared/types'
+import {
+  effectiveUpdateChannel,
+  type Language,
+  type RepeatMode,
+  type Settings,
+  type UpdateChannel,
+  type UpdateStatus
+} from '@shared/types'
 import type { Player } from '../hooks/usePlayer'
 import { useSeekPreview } from '../hooks/useSeekPreview'
 import { sourceId, type Subtitles } from '../hooks/useSubtitles'
@@ -63,6 +70,7 @@ export function Controls(props: Props) {
   const info = player.info
   const disabled = !info
   const hasVideo = !!info?.videoCodec
+  const channel = effectiveUpdateChannel(settings.updateChannel, props.version)
   const preview = useSeekPreview(info?.path ?? null, player.duration, hasVideo)
 
   return (
@@ -301,6 +309,21 @@ export function Controls(props: Props) {
                     ))}
                   </div>
                 </div>
+                <div className="menu-row">
+                  <span>{t('updateChannel')}</span>
+                  <div className="segmented">
+                    {(['stable', 'beta'] as UpdateChannel[]).map((c) => (
+                      <button
+                        key={c}
+                        className={channel === c ? 'active' : ''}
+                        onClick={() => props.onSettings({ updateChannel: c })}
+                      >
+                        {c === 'stable' ? t('channelStable') : t('channelBeta')}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {channel === 'beta' && <div className="menu-note">{t('channelBetaHint')}</div>}
                 <MenuDivider />
                 <MenuItem
                   onClick={() => {

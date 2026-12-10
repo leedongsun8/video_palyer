@@ -9,7 +9,8 @@ const DEFAULT_SETTINGS: Settings = {
   language: null,
   playlistOpen: true,
   repeat: 'none',
-  subtitleFontSize: 32
+  subtitleFontSize: 32,
+  updateChannel: null
 }
 
 const MAX_RESUME_ENTRIES = 500

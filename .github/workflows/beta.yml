@@ -1,0 +1,67 @@
+# 어느 브랜치든 push하면 Windows 테스트 버전을 만들어 GitHub Releases에 pre-release로 올린다.
+# 앱 설정에서 업데이트를 '테스트'로 둔 사람은 다음 실행 때 이 버전으로 자동 업데이트된다.
+# 버전: package.json 버전의 다음 patch + "-beta.<실행 번호>"  (예: 0.1.0 → 0.1.1-beta.7)
+name: Beta
+
+on:
+  push:
+    branches: ['**']
+
+concurrency:
+  group: beta-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  beta:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+      - name: Set test version
+        id: version
+        run: |
+          VERSION=$(node -p "const [a,b,c]=require('./package.json').version.split('-')[0].split('.').map(Number); [a,b,c+1].join('.') + '-beta.${{ github.run_number }}'")
+          npm version "$VERSION" --no-git-tag-version
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - run: npm run dist:win
+
+      - name: Publish test release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          DIR="release/$VERSION"
+          ls -la "$DIR"
+          # GitHub용 electron-builder는 테스트 버전도 latest.yml로 만든다.
+          # 앱은 테스트 채널에서 beta.yml을 먼저 찾으므로 같은 내용을 함께 올린다.
+          cp "$DIR/latest.yml" "$DIR/beta.yml"
+          {
+            echo "자동으로 만든 테스트 버전입니다."
+            echo
+            echo "- 브랜치: \`${GITHUB_REF_NAME}\`"
+            echo "- 커밋: $(git log -1 --pretty='%h %s')"
+          } > notes.md
+          gh release create "v$VERSION" --prerelease --target "$GITHUB_SHA" \
+            --title "테스트 $VERSION" --notes-file notes.md \
+            "$DIR"/*.exe "$DIR"/*.exe.blockmap "$DIR"/latest.yml "$DIR"/beta.yml
+
+      - name: Keep only the 10 newest test releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --limit 200 --json tagName,isPrerelease,createdAt \
+            --jq '[.[] | select(.isPrerelease)] | sort_by(.createdAt) | reverse | .[10:] | .[].tagName' |
+            xargs -r -n1 gh release delete --yes --cleanup-tag
