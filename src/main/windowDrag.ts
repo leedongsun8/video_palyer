@@ -61,13 +61,15 @@ function stopSession(): Session | null {
 }
 
 /**
- * 창 끌기를 시작한다. 이후 커서 위치를 직접 따라가므로 renderer는 시작과 끝만 알려주면 된다.
+ * 창 끌기를 시작한다. grab은 마우스를 처음 누른 화면 좌표.
+ * 이후 커서 위치를 직접 따라가므로 renderer는 시작과 끝만 알려주면 된다.
  * 전체화면·최대화·반 화면 상태였다면 원래 크기로 돌아가며 커서를 따라온다.
  */
-export async function startWindowDrag(win: BrowserWindow): Promise<void> {
+export async function startWindowDrag(win: BrowserWindow, grab: Point): Promise<void> {
   stopSession()
   const id = ++generation
-  const cursor = screen.getCursorScreenPoint()
+  // 끌기로 판정될 때는 이미 커서가 몇 px 움직였으므로, 처음 누른 지점을 기준으로 잡는다
+  const cursor = grab
   const from = win.getBounds()
   let size: Size
   let offset: Point

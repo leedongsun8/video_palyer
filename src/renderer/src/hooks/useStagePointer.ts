@@ -1,30 +1,44 @@
-import { useEffect, useRef, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 
-/** 이만큼(px) 움직이기 전에 떼면 클릭, 넘으면 창 끌기 */
+/** 이만큼(px) 움직이기 전에 떼면 클릭, 넘으면 끌기 */
 const DRAG_THRESHOLD = 5
 /** 두 번째 클릭을 기다리는 시간. 이 안에 다시 누르면 더블클릭 */
 const DOUBLE_CLICK_MS = 250
-/** 영상 화면 위에 떠 있는 조작 UI. 여기서 누른 것은 재생/일시정지나 창 끌기로 보지 않는다 */
+/** 영상 화면 위에 떠 있는 조작 UI. 여기서 누른 것은 재생/일시정지나 끌기로 보지 않는다 */
 const IGNORE_SELECTOR = 'button, a, input, select, textarea, .controls, .menu, .modal, .toast'
 
 interface Press {
   id: number
-  x: number
-  y: number
-  dragging: boolean
+  /** 클릭/끌기 판단은 화면 좌표로 한다(창이 움직여도 어긋나지 않게) */
+  screenX: number
+  screenY: number
+  clientX: number
+  clientY: number
+  mode: 'press' | 'window' | 'pan'
+}
+
+export interface StagePointerOptions {
+  onClick: () => void
+  onDoubleClick: () => void
+  onMiddleClick: () => void
+  /** true면 끌었을 때 창 대신 확대한 화면을 움직인다 */
+  canPan: () => boolean
+  onPan: (dx: number, dy: number) => void
 }
 
 /**
  * 영상 화면의 마우스 동작:
  * - 누르고 움직이지 않고 떼기: onClick (더블클릭과 구분하려고 잠시 기다린 뒤 실행)
  * - 빠르게 두 번 클릭: onDoubleClick (onClick은 실행되지 않음)
- * - 누르고 끌기: 창 이동
+ * - 휠 버튼 클릭: onMiddleClick
+ * - 누르고 끌기: 확대 중이면 화면 이동(onPan), 아니면 창 이동
  */
-export function useStagePointer(onClick: () => void, onDoubleClick: () => void) {
+export function useStagePointer(options: StagePointerOptions) {
   const press = useRef<Press | null>(null)
   const clickTimer = useRef<number | null>(null)
-  const callbacks = useRef({ onClick, onDoubleClick })
-  callbacks.current = { onClick, onDoubleClick }
+  const opts = useRef(options)
+  opts.current = options
+  const [panning, setPanning] = useState(false)
 
   const cancelPendingClick = (): void => {
     if (clickTimer.current !== null) window.clearTimeout(clickTimer.current)
@@ -36,43 +50,74 @@ export function useStagePointer(onClick: () => void, onDoubleClick: () => void) 
   const release = (): void => {
     const p = press.current
     press.current = null
-    if (p?.dragging) window.api.endWindowDrag()
+    if (p?.mode === 'window') window.api.endWindowDrag()
+    if (p?.mode === 'pan') setPanning(false)
   }
 
   return {
-    onPointerDown: (e: PointerEvent<HTMLElement>): void => {
-      if (e.button !== 0 || !e.isPrimary) return
-      if ((e.target as Element).closest(IGNORE_SELECTOR)) return
-      press.current = { id: e.pointerId, x: e.screenX, y: e.screenY, dragging: false }
-      e.currentTarget.setPointerCapture(e.pointerId)
-    },
-    onPointerMove: (e: PointerEvent<HTMLElement>): void => {
-      const p = press.current
-      if (!p || p.id !== e.pointerId || p.dragging) return
-      if (Math.hypot(e.screenX - p.x, e.screenY - p.y) < DRAG_THRESHOLD) return
-      p.dragging = true
-      cancelPendingClick()
-      window.api.startWindowDrag()
-    },
-    onPointerUp: (e: PointerEvent<HTMLElement>): void => {
-      const p = press.current
-      if (!p || p.id !== e.pointerId) return
-      if (p.dragging) {
-        release()
-        return
-      }
-      press.current = null
-      if (clickTimer.current !== null) {
+    panning,
+    handlers: {
+      onPointerDown: (e: PointerEvent<HTMLElement>): void => {
+        if (e.button !== 0 || !e.isPrimary) return
+        if ((e.target as Element).closest(IGNORE_SELECTOR)) return
+        press.current = {
+          id: e.pointerId,
+          screenX: e.screenX,
+          screenY: e.screenY,
+          clientX: e.clientX,
+          clientY: e.clientY,
+          mode: 'press'
+        }
+        e.currentTarget.setPointerCapture(e.pointerId)
+      },
+      onPointerMove: (e: PointerEvent<HTMLElement>): void => {
+        const p = press.current
+        if (!p || p.id !== e.pointerId || p.mode === 'window') return
+        if (p.mode === 'pan') {
+          opts.current.onPan(e.clientX - p.clientX, e.clientY - p.clientY)
+          p.clientX = e.clientX
+          p.clientY = e.clientY
+          return
+        }
+        if (Math.hypot(e.screenX - p.screenX, e.screenY - p.screenY) < DRAG_THRESHOLD) return
         cancelPendingClick()
-        callbacks.current.onDoubleClick()
-      } else {
-        clickTimer.current = window.setTimeout(() => {
-          clickTimer.current = null
-          callbacks.current.onClick()
-        }, DOUBLE_CLICK_MS)
+        if (opts.current.canPan()) {
+          p.mode = 'pan'
+          setPanning(true)
+          opts.current.onPan(e.clientX - p.clientX, e.clientY - p.clientY)
+          p.clientX = e.clientX
+          p.clientY = e.clientY
+        } else {
+          p.mode = 'window'
+          window.api.startWindowDrag(p.screenX, p.screenY)
+        }
+      },
+      onPointerUp: (e: PointerEvent<HTMLElement>): void => {
+        const p = press.current
+        if (!p || p.id !== e.pointerId) return
+        if (p.mode !== 'press') {
+          release()
+          return
+        }
+        press.current = null
+        if (clickTimer.current !== null) {
+          cancelPendingClick()
+          opts.current.onDoubleClick()
+        } else {
+          clickTimer.current = window.setTimeout(() => {
+            clickTimer.current = null
+            opts.current.onClick()
+          }, DOUBLE_CLICK_MS)
+        }
+      },
+      onPointerCancel: release,
+      onLostPointerCapture: release,
+      onMouseDown: (e: MouseEvent<HTMLElement>): void => {
+        if (e.button !== 1 || (e.target as Element).closest(IGNORE_SELECTOR)) return
+        // 휠 버튼 자동 스크롤이 켜지지 않게 막는다
+        e.preventDefault()
+        opts.current.onMiddleClick()
       }
-    },
-    onPointerCancel: release,
-    onLostPointerCapture: release
+    }
   }
 }

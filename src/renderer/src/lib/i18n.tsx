@@ -63,6 +63,7 @@ const ko = {
   seekTo: '{time}',
   speedValue: '속도 {value}x',
   volumeValue: '볼륨 {value}%',
+  zoomValue: '확대 {value}%',
   delayValue: '자막 싱크 {value}초',
   subtitleOn: '자막 켜짐',
   subtitleOff: '자막 꺼짐',
@@ -86,7 +87,13 @@ const ko = {
   mClick: '화면 클릭',
   mDoubleClick: '화면 더블클릭',
   mDrag: '화면 누르고 끌기',
-  mWheel: '마우스 휠'
+  mWheel: '마우스 휠',
+  mCtrlWheel: 'Ctrl + 마우스 휠',
+  mMiddleClick: '휠 버튼 클릭',
+  mDragZoomed: '확대 중 누르고 끌기',
+  kZoom: '화면 확대 / 축소',
+  kZoomReset: '원래 크기로',
+  kPanZoomed: '확대한 화면 이동'
 }
 
 type Dict = typeof ko
@@ -154,6 +161,7 @@ const en: Dict = {
   seekTo: '{time}',
   speedValue: 'Speed {value}x',
   volumeValue: 'Volume {value}%',
+  zoomValue: 'Zoom {value}%',
   delayValue: 'Subtitle delay {value}s',
   subtitleOn: 'Subtitles on',
   subtitleOff: 'Subtitles off',
@@ -176,7 +184,13 @@ const en: Dict = {
   mClick: 'Click video',
   mDoubleClick: 'Double-click video',
   mDrag: 'Drag video',
-  mWheel: 'Mouse wheel'
+  mWheel: 'Mouse wheel',
+  mCtrlWheel: 'Ctrl + mouse wheel',
+  mMiddleClick: 'Middle click',
+  mDragZoomed: 'Drag while zoomed',
+  kZoom: 'Zoom in / out',
+  kZoomReset: 'Reset zoom',
+  kPanZoomed: 'Move zoomed view'
 }
 
 const dictionaries: Record<Language, Dict> = { ko, en }

@@ -16,7 +16,7 @@
     "dist:win": "npm run build && electron-builder --win --publish never",
     "release:win": "npm run build && electron-builder --win --publish always",
     "test:e2e": "node e2e/smoke.mjs",
-    "test:e2e:drag": "node e2e/window-drag.mjs",
+    "test:e2e:mouse": "node e2e/mouse.mjs",
     "icon": "electron scripts/render-icon.cjs --no-sandbox"
   },
   "dependencies": {

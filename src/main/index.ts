@@ -148,9 +148,9 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle(IPC.setFullscreen, (_e, value: boolean) => win().setFullScreen(value))
     ipcMain.handle(IPC.isFullscreen, () => win().isFullScreen())
     ipcMain.handle(IPC.setTitle, (_e, title: string) => win().setTitle(title))
-    ipcMain.on(IPC.startWindowDrag, (e) => {
+    ipcMain.on(IPC.startWindowDrag, (e, x: number, y: number) => {
       const w = BrowserWindow.fromWebContents(e.sender)
-      if (w) void startWindowDrag(w)
+      if (w && Number.isFinite(x) && Number.isFinite(y)) void startWindowDrag(w, { x, y })
     })
     ipcMain.on(IPC.endWindowDrag, (e) => {
       const w = BrowserWindow.fromWebContents(e.sender)

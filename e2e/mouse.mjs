@@ -1,7 +1,7 @@
-// 영상 화면 클릭/더블클릭/끌기로 창을 다루는 동작을 실제 마우스로 확인한다.
+// 영상 화면의 마우스 동작(클릭/더블클릭/끌기로 창 이동, 휠 확대와 확대 화면 이동)을 실제 마우스로 확인한다.
 // 창 이동은 main 프로세스가 실제 커서 위치를 따라가므로 Playwright 가상 마우스가 아닌 xdotool을 쓴다.
 // 필요: X11 데스크톱(창 관리자 포함) + xdotool
-// 사용법: npm run build && node e2e/window-drag.mjs
+// 사용법: npm run build && npm run test:e2e:mouse
 import { _electron as electron } from 'playwright'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -226,6 +226,161 @@ check(
   w.bounds.x === beforeBar.x && w.bounds.y === beforeBar.y && !(await paused()),
   w.bounds
 )
+
+// ---------- 화면 확대 ----------
+const zoomState = () =>
+  page.evaluate(() => {
+    const m = /translate\(([-\d.e]+)px, ([-\d.e]+)px\) scale\(([\d.e]+)\)/.exec(
+      document.querySelector('video').style.transform
+    )
+    return m ? { x: +m[1], y: +m[2], scale: +m[3] } : { x: 0, y: 0, scale: 1 }
+  })
+const osdText = () => page.evaluate(() => document.querySelector('.osd')?.textContent ?? null)
+const volume = () => page.evaluate(() => document.querySelector('video').volume)
+
+// 13. 휠을 올리면 마우스가 있는 곳을 기준으로 확대
+await setBounds(NORMAL)
+await page.evaluate(() => {
+  const v = document.querySelector('video')
+  v.currentTime = 0
+  void v.play()
+  // 화면 배율 때문에 xdotool 좌표와 앱 좌표가 조금 다르므로 앱이 받은 마우스 좌표를 쓴다
+  window.addEventListener('mousemove', (e) => (window.__mouse = { x: e.clientX, y: e.clientY }), true)
+})
+await sleep(400)
+const vol0 = await volume()
+c = await stageCenter()
+const point = { x: c.x + 150, y: c.y }
+xdo('mousemove', '--sync', point.x, point.y)
+xdo('click', '--repeat', 5, '--delay', 60, 4)
+await sleep(300)
+let z = await zoomState()
+const local = await page.evaluate(() => {
+  const r = document.querySelector('.stage').getBoundingClientRect()
+  return { x: window.__mouse.x - r.x, y: window.__mouse.y - r.y }
+})
+// 확대 전 이 지점 아래에 있던 영상 위치(local)가 확대 후에도 같은 화면 위치에 있어야 한다
+const underCursor = { x: (local.x - z.x) / z.scale, y: (local.y - z.y) / z.scale }
+check(
+  '휠 올리기 → 마우스 위치 기준 확대, 볼륨 그대로',
+  z.scale > 1.2 &&
+    near(underCursor.x, local.x, 2) &&
+    near(underCursor.y, local.y, 2) &&
+    (await volume()) === vol0 &&
+    /(확대|Zoom) \d+%/.test((await osdText()) ?? ''),
+  { z, underCursor, local, osd: await osdText() }
+)
+
+// 14. Ctrl+휠은 볼륨
+xdo('keydown', 'ctrl')
+xdo('click', 5)
+xdo('keyup', 'ctrl')
+await sleep(300)
+check('Ctrl+휠 → 볼륨, 확대 그대로', (await volume()) < vol0 && (await zoomState()).scale === z.scale, {
+  vol: await volume(),
+  osd: await osdText()
+})
+
+// 15. 확대 중 끌기 → 창은 그대로, 화면만 끈 만큼 이동
+const beforePan = (await win()).bounds
+const z0 = await zoomState()
+await drag(point, { x: point.x - 60, y: point.y + 40 }, 10)
+z = await zoomState()
+w = await win()
+check(
+  '확대 중 끌기 → 확대 화면 이동, 창 이동 없음, 재생 유지',
+  w.bounds.x === beforePan.x &&
+    w.bounds.y === beforePan.y &&
+    near(z.x - z0.x, -60, 3) &&
+    near(z.y - z0.y, 40, 3) &&
+    !(await paused()),
+  { z0, z }
+)
+
+// 16. 아무리 끌어도 영상 바깥(검은 여백)은 드러나지 않는다
+for (let i = 0; i < 4; i++) await drag(point, { x: point.x + 400, y: point.y + 250 }, 10)
+z = await zoomState()
+const dims = await page.evaluate(() => {
+  const v = document.querySelector('video')
+  const s = document.querySelector('.stage')
+  return { vw: v.videoWidth, vh: v.videoHeight, sw: s.clientWidth, sh: s.clientHeight }
+})
+const fit = Math.min(dims.sw / dims.vw, dims.sh / dims.vh)
+const cx = (dims.sw - dims.vw * fit) / 2
+check(
+  '끝까지 끌어도 영상 왼쪽 끝이 화면 왼쪽에 맞춰짐',
+  near(z.x + cx * z.scale, 0, 1) && z.y <= 0.5,
+  { z, cx }
+)
+
+// 17. 확대 중에도 클릭은 재생/일시정지
+await clickAt(point)
+await sleep(500)
+const pausedZoomed = await paused()
+await clickAt(point)
+await sleep(500)
+check('확대 중 클릭 → 일시정지/재생', pausedZoomed && !(await paused()), {})
+
+// 18. 휠 버튼 클릭 → 원래 크기
+xdo('mousemove', '--sync', point.x, point.y)
+xdo('click', 2)
+await sleep(300)
+check('휠 버튼 클릭 → 원래 크기', (await zoomState()).scale === 1, await zoomState())
+
+// 19. 원래 크기에서는 다시 끌면 창 이동
+const beforeWin = (await win()).bounds
+await drag(point, { x: point.x + 50, y: point.y + 30 }, 10)
+w = await win()
+check('원래 크기에서 끌기 → 창 이동', near(w.bounds.x, beforeWin.x + 50, 4) && near(w.bounds.y, beforeWin.y + 30, 4), {
+  beforeWin,
+  after: w.bounds
+})
+
+// 20. + / - / 0 키
+await page.keyboard.press('Equal')
+await sleep(150)
+const plus = (await zoomState()).scale
+await page.keyboard.press('NumpadAdd')
+await sleep(150)
+const plus2 = (await zoomState()).scale
+await page.keyboard.press('Minus')
+await sleep(150)
+const minus = (await zoomState()).scale
+await page.keyboard.press('Digit0')
+await sleep(150)
+check(
+  '+ / - / 0 키 → 확대 125%, 156%, 축소 125%, 원래 크기',
+  near(plus, 1.25, 0.001) && near(plus2, 1.5625, 0.001) && near(minus, 1.25, 0.001) && (await zoomState()).scale === 1,
+  { plus, plus2, minus }
+)
+
+// 21. 조작 막대 위에서 휠은 볼륨
+const ctl = await page.evaluate(() => {
+  const r = document.querySelector('.controls').getBoundingClientRect()
+  return { x: r.x + r.width / 2, y: r.y + r.height - 12 }
+})
+w = await win()
+const vol1 = await volume()
+xdo('mousemove', '--sync', Math.round(w.bounds.x + ctl.x), Math.round(w.bounds.y + ctl.y))
+xdo('click', 4)
+await sleep(300)
+check('조작 막대 위 휠 → 볼륨, 확대 없음', (await volume()) > vol1 && (await zoomState()).scale === 1, {
+  vol: await volume()
+})
+
+// 22. 다른 파일을 열면 원래 크기로
+xdo('mousemove', '--sync', point.x, point.y)
+xdo('click', '--repeat', 3, '--delay', 60, 4)
+await sleep(300)
+const zoomedBefore = (await zoomState()).scale
+await app.evaluate(({ BrowserWindow }, paths) => {
+  BrowserWindow.getAllWindows()[0].webContents.send('event:open-files', paths)
+}, [FILES.mkv])
+await page.waitForFunction(() => document.querySelector('.titlebar-name')?.textContent?.includes('MKV'), null, {
+  timeout: 15000
+})
+await sleep(500)
+check('다른 파일 열기 → 원래 크기', zoomedBefore > 1 && (await zoomState()).scale === 1, { zoomedBefore })
 
 await app.close()
 rmSync(userData, { recursive: true, force: true })

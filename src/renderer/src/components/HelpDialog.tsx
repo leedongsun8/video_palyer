@@ -15,6 +15,8 @@ const SHORTCUTS: [string, TKey][] = [
   [', / .', 'kSubSync'],
   ['S', 'kSubToggle'],
   ['L', 'kPlaylist'],
+  ['+ / -', 'kZoom'],
+  ['0', 'kZoomReset'],
   ['Ctrl + O', 'kOpen'],
   ['F1', 'kHelp']
 ]
@@ -22,8 +24,11 @@ const SHORTCUTS: [string, TKey][] = [
 const MOUSE: [TKey, TKey][] = [
   ['mClick', 'kPlayPause'],
   ['mDoubleClick', 'kFullscreen'],
+  ['mWheel', 'kZoom'],
+  ['mCtrlWheel', 'kVolume'],
+  ['mMiddleClick', 'kZoomReset'],
   ['mDrag', 'kMoveWindow'],
-  ['mWheel', 'kVolume']
+  ['mDragZoomed', 'kPanZoomed']
 ]
 
 export function HelpDialog({ onClose }: { onClose: () => void }) {
