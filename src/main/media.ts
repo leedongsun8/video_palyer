@@ -4,7 +4,7 @@ import { Readable } from 'node:stream'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { protocol } from 'electron'
 import { MEDIA_SCHEME } from '@shared/ipc'
-import { decidePlaybackMode } from '@shared/formats'
+import { decidePlaybackMode, parseFrameRate } from '@shared/formats'
 import type { MediaInfo, PlaybackMode } from '@shared/types'
 import { runFfprobe, spawnFfmpeg } from './ffmpeg'
 
@@ -16,6 +16,8 @@ interface ProbeStream {
   width?: number
   height?: number
   channels?: number
+  avg_frame_rate?: string
+  r_frame_rate?: string
   disposition?: { attached_pic?: number }
   tags?: { language?: string; title?: string }
 }
@@ -43,6 +45,7 @@ export async function probeMedia(path: string): Promise<MediaInfo> {
     videoCodec: video?.codec_name,
     width: video?.width,
     height: video?.height,
+    fps: parseFrameRate(video?.avg_frame_rate, video?.r_frame_rate),
     audioTracks: audios.map((s, index) => ({
       index,
       codec: s.codec_name ?? 'unknown',

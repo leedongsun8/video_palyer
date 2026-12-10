@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decidePlaybackMode, fallbackMode } from './formats'
+import { decidePlaybackMode, fallbackMode, parseFrameRate } from './formats'
 
 describe('decidePlaybackMode', () => {
   it('MP4(H.264/AAC)는 바로 재생', () => {
@@ -34,5 +34,19 @@ describe('fallbackMode', () => {
     expect(fallbackMode('direct', 'hevc')).toBe('remux')
     expect(fallbackMode('remux', 'hevc')).toBe('transcode')
     expect(fallbackMode('transcode', 'hevc')).toBeNull()
+  })
+})
+
+describe('parseFrameRate', () => {
+  it('parses ffprobe fractions', () => {
+    expect(parseFrameRate('30000/1001')).toBeCloseTo(29.97, 2)
+    expect(parseFrameRate('25/1')).toBe(25)
+    expect(parseFrameRate('60')).toBe(60)
+  })
+
+  it('falls back to the next rate when one is unknown', () => {
+    expect(parseFrameRate('0/0', '24/1')).toBe(24)
+    expect(parseFrameRate(undefined, '90000/1')).toBeUndefined()
+    expect(parseFrameRate()).toBeUndefined()
   })
 })

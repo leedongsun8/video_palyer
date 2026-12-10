@@ -27,6 +27,8 @@ export interface MediaInfo {
   videoCodec?: string
   width?: number
   height?: number
+  /** 초당 프레임 수. 1프레임 이동에 쓴다 */
+  fps?: number
   audioTracks: AudioTrackInfo[]
   subtitleTracks: SubtitleTrackInfo[]
   /** 처음 시도할 재생 방식 */
@@ -65,6 +67,8 @@ export interface Settings {
   playlistOpen: boolean
   repeat: RepeatMode
   shuffle: ShuffleMode
+  /** 다시 열 때 보던 위치부터 이어서 재생 */
+  resumePlayback: boolean
   subtitleFontSize: number
   /** null이면 effectiveUpdateChannel 규칙을 따른다 */
   updateChannel: UpdateChannel | null

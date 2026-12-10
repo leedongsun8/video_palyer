@@ -150,7 +150,7 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
       // 랜덤(안 본 것만)에서는 열기만 해도 본 것으로 친다
       void window.api.markSeen(item.path)
       if (!item.seen) setItemsSeen(new Set([item.id]), true)
-      const saved = await window.api.getResume(item.path)
+      const saved = settingsRef.current.resumePlayback ? await window.api.getResume(item.path) : null
       const start =
         saved && saved.position > RESUME_MARGIN && saved.position < saved.duration - RESUME_MARGIN
           ? saved.position
@@ -425,6 +425,18 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
   const keepControls = player.paused || !player.info || menuOpen || helpOpen
   const showControls = controlsVisible || keepControls
 
+  /** 일시정지하고 한 프레임 앞/뒤로. 프레임 속도를 모르면 30fps로 본다 */
+  const stepFrame = (dir: 1 | -1): void => {
+    const info = player.info
+    if (!info?.videoCodec) return
+    if (!player.paused) player.togglePlay()
+    const fps = info.fps ?? 30
+    // 프레임 경계에 딱 맞추면 소수 오차로 같은 프레임에 머물 수 있어 경계보다 조금 뒤를 가리킨다
+    const frame = Math.round(player.getTime() * fps) + dir
+    player.seek(Math.max(0, frame / fps + 0.25 / fps))
+    showOsd(dir < 0 ? t('framePrev') : t('frameNext'))
+  }
+
   // ---------- 키보드 ----------
   const keyHandler = (e: KeyboardEvent): void => {
     if (deleteTargetRef.current) {
@@ -444,7 +456,6 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
     const target = e.target as HTMLElement
     if (target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'range') return
     const ctrl = e.ctrlKey || e.metaKey
-    const step = ctrl ? 30 : 5
     let handled = true
     switch (e.key) {
       case ' ':
@@ -453,13 +464,19 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
         player.togglePlay()
         break
       case 'ArrowLeft':
-        player.seek(player.getTime() - step)
-        showOsd(`◀ ${formatTime(Math.max(0, player.getTime() - step))}`)
+      case 'ArrowRight': {
+        const dir = e.key === 'ArrowRight' ? 1 : -1
+        if (e.altKey) {
+          stepFrame(dir)
+          break
+        }
+        // Ctrl: 1분, Shift: 30초, 그냥: 5초
+        const step = ctrl ? 60 : e.shiftKey ? 30 : 5
+        const to = Math.max(0, player.getTime() + dir * step)
+        player.seek(to)
+        showOsd(`${dir < 0 ? '◀' : '▶'} ${formatTime(to)}`)
         break
-      case 'ArrowRight':
-        player.seek(player.getTime() + step)
-        showOsd(`▶ ${formatTime(player.getTime() + step)}`)
-        break
+      }
       case 'ArrowUp':
         changeVolume(settingsRef.current.volume + 0.05, true)
         break
