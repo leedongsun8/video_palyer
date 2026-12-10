@@ -1,8 +1,9 @@
 import { shell } from 'electron'
 import type { TrashResult } from '@shared/types'
 import { releaseFile } from './media'
-import { clearResume, clearSeen } from './store'
+import { clearResume, clearSeen, clearVideoTags } from './store'
 import { findExternalSubtitles } from './subtitles'
+import { sidecarIfExists } from './tags'
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
@@ -23,12 +24,21 @@ async function trashWithRetry(path: string, attempts = 8): Promise<void> {
 export async function trashMedia(path: string): Promise<TrashResult> {
   releaseFile(path)
   const subtitles = await findExternalSubtitles(path)
+  const sidecar = sidecarIfExists(path)
   try {
     await trashWithRetry(path)
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : String(e) }
   }
   const trashed = [path]
+  if (sidecar) {
+    try {
+      await trashWithRetry(sidecar, 3)
+      trashed.push(sidecar)
+    } catch {
+      /* 영상은 이미 지움 */
+    }
+  }
   for (const sub of subtitles) {
     try {
       await trashWithRetry(sub, 3)
@@ -39,5 +49,6 @@ export async function trashMedia(path: string): Promise<TrashResult> {
   }
   clearResume(path)
   clearSeen([path])
+  clearVideoTags(path)
   return { ok: true, trashed }
 }

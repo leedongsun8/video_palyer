@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
 import { IPC } from '@shared/ipc'
 import { isMediaPath, MEDIA_EXTENSIONS, SUBTITLE_EXTENSIONS } from '@shared/formats'
-import type { SavedPlaylist, Settings } from '@shared/types'
+import type { FilterCatalog, SavedPlaylist, Settings } from '@shared/types'
 import { getMediaInfo, handleMediaProtocol, killActiveStream, registerMediaScheme } from './media'
 import { getThumbnail } from './thumbnails'
 import { extractEmbeddedSubtitle, findExternalSubtitles, readSubtitleBytes } from './subtitles'
@@ -11,16 +11,20 @@ import {
   clearResume,
   clearSeen,
   flushStoreSync,
+  getFilterCatalog,
   getResume,
   getPlaylist,
   getSeen,
   getSettings,
+  getVideoTags,
   initStore,
   markSeen,
   savePlaylist,
+  setFilterCatalog,
   setResume,
   setSettings
 } from './store'
+import { assignVideoTags, syncTagsForPaths } from './tags'
 import { trashMedia } from './trash'
 import { applyUpdateChannel, checkForUpdates, initUpdater, installUpdate } from './updater'
 import { endWindowDrag, startWindowDrag } from './windowDrag'
@@ -152,6 +156,11 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle(IPC.clearResume, (_e, path: string) => clearResume(path))
     ipcMain.handle(IPC.getPlaylist, () => getPlaylist())
     ipcMain.handle(IPC.savePlaylist, (_e, next: SavedPlaylist) => savePlaylist(next))
+    ipcMain.handle(IPC.getFilterCatalog, () => getFilterCatalog())
+    ipcMain.handle(IPC.setFilterCatalog, (_e, next: FilterCatalog) => setFilterCatalog(next))
+    ipcMain.handle(IPC.syncTagsForPaths, (_e, paths: string[]) => syncTagsForPaths(paths))
+    ipcMain.handle(IPC.getVideoTags, (_e, path: string) => getVideoTags(path))
+    ipcMain.handle(IPC.setVideoTags, (_e, path: string, tagIds: string[]) => assignVideoTags(path, tagIds))
     ipcMain.handle(IPC.getSeen, (_e, paths: string[]) => getSeen(paths))
     ipcMain.handle(IPC.markSeen, (_e, path: string) => markSeen(path))
     ipcMain.handle(IPC.clearSeen, (_e, paths: string[]) => clearSeen(paths))

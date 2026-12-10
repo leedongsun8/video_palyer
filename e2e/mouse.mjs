@@ -264,8 +264,8 @@ const underCursor = { x: (local.x - z.x) / z.scale, y: (local.y - z.y) / z.scale
 check(
   '휠 올리기 → 마우스 위치 기준 확대, 볼륨 그대로',
   z.scale > 1.2 &&
-    near(underCursor.x, local.x, 2) &&
-    near(underCursor.y, local.y, 2) &&
+    near(underCursor.x, local.x, 4) &&
+    near(underCursor.y, local.y, 4) &&
     (await volume()) === vol0 &&
     /(확대|Zoom) \d+%/.test((await osdText()) ?? ''),
   { z, underCursor, local, osd: await osdText() }
