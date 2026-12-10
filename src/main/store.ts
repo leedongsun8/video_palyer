@@ -1,7 +1,7 @@
-import { copyFileSync, existsSync, mkdirSync, promises as fs, readFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, promises as fs, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
-import type { ResumeEntry, Settings } from '@shared/types'
+import type { ResumeEntry, SavedPlaylist, Settings } from '@shared/types'
 
 const DEFAULT_SETTINGS: Settings = {
   volume: 1,
@@ -21,6 +21,8 @@ const MAX_SEEN_ENTRIES = 50000
 /** userData 폴더의 JSON 파일 하나를 읽고, 변경 시 잠시 모았다가 저장한다 */
 class JsonFile<T extends object> {
   private data: T
+  /** 디스크에 다 쓴 마지막 데이터 */
+  private written: T | null = null
   private timer: NodeJS.Timeout | null = null
   private readonly file: string
 
@@ -28,6 +30,7 @@ class JsonFile<T extends object> {
     this.file = join(app.getPath('userData'), name)
     try {
       this.data = { ...defaults, ...JSON.parse(readFileSync(this.file, 'utf8')) }
+      this.written = this.data
     } catch {
       this.data = { ...defaults }
     }
@@ -40,15 +43,28 @@ class JsonFile<T extends object> {
   set(next: T): void {
     this.data = next
     if (this.timer) clearTimeout(this.timer)
-    this.timer = setTimeout(() => void this.flush(), 500)
+    this.timer = setTimeout(() => void this.flush().catch(() => undefined), 500)
   }
 
   async flush(): Promise<void> {
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
+    const data = this.data
     const tmp = this.file + '.tmp'
-    await fs.writeFile(tmp, JSON.stringify(this.data), 'utf8')
+    await fs.writeFile(tmp, JSON.stringify(data), 'utf8')
     await fs.rename(tmp, this.file)
+    this.written = data
+  }
+
+  /** 앱이 끝나는 중에는 비동기 쓰기가 끝나기 전에 프로세스가 내려갈 수 있다 */
+  flushSync(): void {
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = null
+    if (this.data === this.written) return
+    const tmp = this.file + '.sync.tmp'
+    writeFileSync(tmp, JSON.stringify(this.data), 'utf8')
+    renameSync(tmp, this.file)
+    this.written = this.data
   }
 }
 
@@ -56,6 +72,7 @@ let settings: JsonFile<Settings>
 let resume: JsonFile<Record<string, ResumeEntry>>
 /** 랜덤(안 본 것만)에서 쓰는 본 기록. 경로 → 처음 연 시각 */
 let seen: JsonFile<Record<string, number>>
+let playlist: JsonFile<SavedPlaylist>
 
 const FILES = ['settings.json', 'resume.json']
 /** 앱 이름이 "Video Player"였던 0.1.x 버전의 데이터 폴더 */
@@ -85,6 +102,7 @@ export function initStore(): void {
   settings = new JsonFile('settings.json', DEFAULT_SETTINGS)
   resume = new JsonFile('resume.json', {})
   seen = new JsonFile('seen.json', {})
+  playlist = new JsonFile<SavedPlaylist>('playlist.json', { paths: [], current: -1 })
 }
 
 export function getSettings(): Settings {
@@ -145,6 +163,24 @@ export function clearSeen(paths: string[]): void {
   seen.set(all)
 }
 
-export async function flushStore(): Promise<void> {
-  await Promise.all([settings.flush(), resume.flush(), seen.flush()])
+/** 저장된 재생목록. 그사이 지우거나 옮긴 파일은 뺀다 */
+export function getPlaylist(): SavedPlaylist {
+  const { paths, current } = playlist.get()
+  const currentPath = paths[current]
+  const existing = paths.filter((p) => typeof p === 'string' && existsSync(p))
+  return { paths: existing, current: currentPath ? existing.indexOf(currentPath) : -1 }
+}
+
+export function savePlaylist(next: SavedPlaylist): void {
+  playlist.set({ paths: next.paths, current: next.current })
+}
+
+export function flushStoreSync(): void {
+  for (const file of [settings, resume, seen, playlist]) {
+    try {
+      file.flushSync()
+    } catch {
+      /* 하나를 못 써도 나머지는 저장한다 */
+    }
+  }
 }

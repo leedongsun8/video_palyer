@@ -3,6 +3,7 @@ import { IPC } from '@shared/ipc'
 import type {
   MediaInfo,
   ResumeEntry,
+  SavedPlaylist,
   Settings,
   TrashResult,
   UpdateStatus
@@ -40,6 +41,8 @@ const api = {
     ipcRenderer.invoke(IPC.setResume, path, position, duration),
   clearResume: (path: string): Promise<void> => ipcRenderer.invoke(IPC.clearResume, path),
 
+  getPlaylist: (): Promise<SavedPlaylist> => ipcRenderer.invoke(IPC.getPlaylist),
+  savePlaylist: (playlist: SavedPlaylist): Promise<void> => ipcRenderer.invoke(IPC.savePlaylist, playlist),
   getSeen: (paths: string[]): Promise<boolean[]> => ipcRenderer.invoke(IPC.getSeen, paths),
   markSeen: (path: string): Promise<void> => ipcRenderer.invoke(IPC.markSeen, path),
   clearSeen: (paths: string[]): Promise<void> => ipcRenderer.invoke(IPC.clearSeen, paths),

@@ -13,6 +13,8 @@ export const IPC = {
   getResume: 'resume:get',
   setResume: 'resume:set',
   clearResume: 'resume:clear',
+  getPlaylist: 'playlist:get',
+  savePlaylist: 'playlist:save',
   getSeen: 'seen:get',
   markSeen: 'seen:mark',
   clearSeen: 'seen:clear',

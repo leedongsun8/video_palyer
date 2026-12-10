@@ -43,6 +43,12 @@ export interface SubtitleFile {
   label: string
 }
 
+/** 종료할 때의 재생목록. current는 보던 항목의 위치(-1이면 없음) */
+export interface SavedPlaylist {
+  paths: string[]
+  current: number
+}
+
 export interface ResumeEntry {
   position: number
   duration: number

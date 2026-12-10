@@ -44,6 +44,10 @@ interface PlayerAppProps {
 
 let nextId = 0
 
+/** Windows 경로는 대소문자를 구분하지 않는다 */
+const samePath = (a: string, b: string): boolean =>
+  a === b || (a.includes('\\') && a.toLowerCase() === b.toLowerCase())
+
 function PlayerApp({ settings, setSettings }: PlayerAppProps) {
   const t = useT()
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -136,7 +140,7 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
   }, [])
 
   const playIndex = useCallback(
-    async (index: number, fromHistory = false) => {
+    async (index: number, fromHistory = false, autoplay = true) => {
       const item = itemsRef.current[index]
       if (!item) return
       saveResumeRef.current()
@@ -155,7 +159,7 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
         saved && saved.position > RESUME_MARGIN && saved.position < saved.duration - RESUME_MARGIN
           ? saved.position
           : 0
-      const info = await player.load(item.path, start)
+      const info = await player.load(item.path, start, autoplay)
       if (info && start > 0) setResumeToast(start)
     },
     [player, setItemsSeen]
@@ -190,22 +194,25 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
       }
       const media = await window.api.expandPaths(paths)
       if (media.length === 0) return
-      const seen = await window.api.getSeen(media)
-      const added = media.map((path, i) => ({
+      // 이미 목록에 있는 파일은 다시 넣지 않고 그 항목을 쓴다
+      const indexOf = (path: string): number =>
+        itemsRef.current.findIndex((it) => samePath(it.path, path))
+      const fresh = media.filter((path, i) => indexOf(path) < 0 && media.findIndex((p) => samePath(p, path)) === i)
+      const seen = await window.api.getSeen(fresh)
+      const added = fresh.map((path, i) => ({
         id: String(nextId++),
         path,
         name: fileName(path),
         seen: seen[i] ?? false
       }))
-      const startIndex = itemsRef.current.length
       const next = [...itemsRef.current, ...added]
       itemsRef.current = next
       setItems(next)
       if (playFirstAdded || indexRef.current === -1) {
         // 폴더나 여러 파일을 열었으면 랜덤 재생 설정에 따라 그중에서 고른다
-        const addedIndexes = added.map((_, i) => startIndex + i)
-        if (added.length > 1 && (await playShuffled(addedIndexes))) return
-        void playIndex(startIndex)
+        const opened = [...new Set(media.map(indexOf))]
+        if (opened.length > 1 && (await playShuffled(opened))) return
+        void playIndex(opened[0])
       }
     },
     [playIndex, playShuffled, subs]
@@ -400,16 +407,48 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
     }
   }, [])
 
-  // 파일 연결(더블클릭)이나 두 번째 실행에서 넘어온 파일
+  // 지난번 재생목록을 되살린 뒤, 파일 연결(더블클릭)이나 두 번째 실행에서 넘어온 파일을 연다
   const addPathsRef = useRef(addPaths)
   addPathsRef.current = addPaths
+  const playIndexRef = useRef(playIndex)
+  playIndexRef.current = playIndex
+  const [restored, setRestored] = useState(false)
   useEffect(() => {
+    let cancelled = false
     const off = window.api.onOpenFiles((paths) => void addPathsRef.current(paths, true))
-    void window.api.takePendingFiles().then((paths) => {
-      if (paths.length) void addPathsRef.current(paths, true)
-    })
-    return off
+    void (async () => {
+      const saved = await window.api.getPlaylist()
+      if (cancelled) return
+      if (saved.paths.length && itemsRef.current.length === 0) {
+        const seen = await window.api.getSeen(saved.paths)
+        if (cancelled) return
+        const restoredItems = saved.paths.map((path, i) => ({
+          id: String(nextId++),
+          path,
+          name: fileName(path),
+          seen: seen[i] ?? false
+        }))
+        itemsRef.current = restoredItems
+        setItems(restoredItems)
+      }
+      setRestored(true)
+      const pending = await window.api.takePendingFiles()
+      if (cancelled) return
+      if (pending.length) void addPathsRef.current(pending, true)
+      // 보던 파일은 일시정지 상태로 열어 둔다
+      else if (saved.current >= 0 && indexRef.current === -1 && itemsRef.current[saved.current])
+        void playIndexRef.current(saved.current, true, false)
+    })()
+    return () => {
+      cancelled = true
+      off()
+    }
   }, [])
+
+  useEffect(() => {
+    if (!restored) return
+    void window.api.savePlaylist({ paths: items.map((it) => it.path), current: currentIndex })
+  }, [restored, items, currentIndex])
 
   useEffect(() => {
     void window.api.setTitle(player.info ? `${player.info.name} - ${t('appName')}` : t('appName'))

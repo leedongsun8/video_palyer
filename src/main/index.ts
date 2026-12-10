@@ -3,19 +3,21 @@ import { join, resolve } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
 import { IPC } from '@shared/ipc'
 import { isMediaPath, MEDIA_EXTENSIONS, SUBTITLE_EXTENSIONS } from '@shared/formats'
-import type { Settings } from '@shared/types'
+import type { SavedPlaylist, Settings } from '@shared/types'
 import { getMediaInfo, handleMediaProtocol, killActiveStream, registerMediaScheme } from './media'
 import { getThumbnail } from './thumbnails'
 import { extractEmbeddedSubtitle, findExternalSubtitles, readSubtitleBytes } from './subtitles'
 import {
   clearResume,
   clearSeen,
-  flushStore,
+  flushStoreSync,
   getResume,
+  getPlaylist,
   getSeen,
   getSettings,
   initStore,
   markSeen,
+  savePlaylist,
   setResume,
   setSettings
 } from './store'
@@ -61,10 +63,9 @@ if (!app.requestSingleInstanceLock()) {
     app.quit()
   })
 
-  app.on('before-quit', () => {
-    killActiveStream()
-    void flushStore()
-  })
+  app.on('before-quit', () => killActiveStream())
+  // before-quit은 창이 닫히기 전에 오므로, 창이 닫히며 보낸 이어보기 위치까지 받은 뒤 저장한다
+  app.on('will-quit', () => flushStoreSync())
 
   function createWindow(): BrowserWindow {
     const win = new BrowserWindow({
@@ -149,6 +150,8 @@ if (!app.requestSingleInstanceLock()) {
       setResume(path, { position, duration })
     )
     ipcMain.handle(IPC.clearResume, (_e, path: string) => clearResume(path))
+    ipcMain.handle(IPC.getPlaylist, () => getPlaylist())
+    ipcMain.handle(IPC.savePlaylist, (_e, next: SavedPlaylist) => savePlaylist(next))
     ipcMain.handle(IPC.getSeen, (_e, paths: string[]) => getSeen(paths))
     ipcMain.handle(IPC.markSeen, (_e, path: string) => markSeen(path))
     ipcMain.handle(IPC.clearSeen, (_e, paths: string[]) => clearSeen(paths))
