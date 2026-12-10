@@ -17,6 +17,7 @@ const SHORTCUTS: [string, TKey][] = [
   ['L', 'kPlaylist'],
   ['+ / -', 'kZoom'],
   ['0', 'kZoomReset'],
+  ['Delete', 'kDelete'],
   ['Ctrl + O', 'kOpen'],
   ['F1', 'kHelp']
 ]

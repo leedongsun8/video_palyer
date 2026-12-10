@@ -848,3 +848,62 @@ kbd {
   border: 3px solid transparent;
   background-clip: content-box;
 }
+
+/* ---------- 랜덤 / 삭제 ---------- */
+.playlist-item.seen .playlist-name {
+  opacity: 0.45;
+}
+
+.danger-text {
+  color: #ff7b7b;
+}
+
+.delete-dialog h2 {
+  margin: 2px 0 10px;
+  font-size: 16px;
+}
+
+.delete-name {
+  margin: 0 0 6px;
+  font-size: 13.5px;
+  word-break: break-all;
+}
+
+.delete-note {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.dialog-actions kbd {
+  margin-left: 4px;
+  padding: 0 5px;
+  font-size: 10.5px;
+  opacity: 0.8;
+}
+
+.danger-btn {
+  padding: 7px 14px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+  background: #d64545;
+}
+
+.danger-btn:hover {
+  background: #e25555;
+}
+
+.danger-btn:focus-visible {
+  outline: 2px solid #ffb3b3;
+  outline-offset: 2px;
+}
