@@ -1,35 +1,81 @@
 import { describe, expect, it } from 'vitest'
-import { matchesFilters, matchesOneFilter } from './filters'
-import type { FilterDef } from './types'
+import { groupTags, matchesFilters, pruneTagIds, resolveTagRefs, tagRefsFromIds } from './filters'
+import type { FilterCatalog, FilterDef } from './types'
 
 const filters: FilterDef[] = [
-  { id: 'f1', name: 'A', tagIds: ['t1', 't2'] },
-  { id: 'f2', name: 'B', tagIds: ['t3'] },
-  { id: 'f3', name: 'empty', tagIds: [] }
+  {
+    id: 'f1',
+    name: '국적',
+    tags: [
+      { id: 'jp', name: '일본' },
+      { id: 'kr', name: '한국' }
+    ]
+  },
+  { id: 'f2', name: '나이', tags: [{ id: 'lady', name: '숙녀' }] },
+  { id: 'f3', name: '빈 필터', tags: [] }
 ]
+const catalog: FilterCatalog = { version: 2, filters, activeTagIds: [], matchMode: 'grouped' }
 
-describe('matchesOneFilter', () => {
-  it('필터 안 태그는 OR', () => {
-    expect(matchesOneFilter(['t1'], filters[0])).toBe(true)
-    expect(matchesOneFilter(['t2'], filters[0])).toBe(true)
-    expect(matchesOneFilter(['t3'], filters[0])).toBe(false)
+describe('matchesFilters', () => {
+  it('켠 태그가 없으면 전부 통과', () => {
+    expect(matchesFilters([], filters, [], 'grouped')).toBe(true)
   })
-  it('태그가 없는 필터는 맞지 않음', () => {
-    expect(matchesOneFilter(['t1'], filters[2])).toBe(false)
+  it('지운 태그만 켜져 있으면 전부 통과', () => {
+    expect(matchesFilters([], filters, ['gone'], 'all')).toBe(true)
+  })
+  it('grouped: 같은 필터 안은 OR, 필터끼리는 AND', () => {
+    const active = ['jp', 'kr', 'lady']
+    expect(matchesFilters(['jp', 'lady'], filters, active, 'grouped')).toBe(true)
+    expect(matchesFilters(['kr', 'lady'], filters, active, 'grouped')).toBe(true)
+    expect(matchesFilters(['jp'], filters, active, 'grouped')).toBe(false)
+    expect(matchesFilters(['lady'], filters, active, 'grouped')).toBe(false)
+  })
+  it('any: 하나라도', () => {
+    expect(matchesFilters(['lady'], filters, ['jp', 'lady'], 'any')).toBe(true)
+    expect(matchesFilters(['kr'], filters, ['jp', 'lady'], 'any')).toBe(false)
+  })
+  it('all: 전부', () => {
+    expect(matchesFilters(['jp', 'lady'], filters, ['jp', 'lady'], 'all')).toBe(true)
+    expect(matchesFilters(['jp'], filters, ['jp', 'lady'], 'all')).toBe(false)
+  })
+  it('태그가 없는 영상은 켠 태그가 있으면 빠진다', () => {
+    expect(matchesFilters([], filters, ['jp'], 'grouped')).toBe(false)
   })
 })
 
-describe('matchesFilters', () => {
-  it('고른 필터가 없으면 전부', () => {
-    expect(matchesFilters(['t9'], filters, [], 'any')).toBe(true)
+describe('태그 묶음', () => {
+  it('필터 순서대로 묶고 빈 필터는 뺀다', () => {
+    const groups = groupTags(catalog, ['lady', 'kr', 'jp'])
+    expect(groups.map((g) => [g.filter.name, g.tags.map((t) => t.name)])).toEqual([
+      ['국적', ['일본', '한국']],
+      ['나이', ['숙녀']]
+    ])
   })
-  it('any: 필터 중 하나라도', () => {
-    expect(matchesFilters(['t1'], filters, ['f1', 'f2'], 'any')).toBe(true)
-    expect(matchesFilters(['t3'], filters, ['f1', 'f2'], 'any')).toBe(true)
-    expect(matchesFilters(['t9'], filters, ['f1', 'f2'], 'any')).toBe(false)
+  it('지운 태그 id는 뺀다', () => {
+    expect(pruneTagIds(catalog, ['jp', 'gone', 'jp'])).toEqual(['jp'])
   })
-  it('all: 고른 필터를 전부', () => {
-    expect(matchesFilters(['t1', 't3'], filters, ['f1', 'f2'], 'all')).toBe(true)
-    expect(matchesFilters(['t1'], filters, ['f1', 'f2'], 'all')).toBe(false)
+})
+
+describe('resolveTagRefs', () => {
+  it('이름으로 찾고, 없는 필터·태그는 만든다', () => {
+    const refs = tagRefsFromIds(catalog, ['jp', 'lady'])
+    expect(refs).toEqual([
+      { filter: '국적', name: '일본' },
+      { filter: '나이', name: '숙녀' }
+    ])
+    const r = resolveTagRefs(catalog, [
+      { filter: '국적', name: '일본' },
+      { filter: '국적', name: '서양' },
+      { filter: '모자이크', name: '유' }
+    ])
+    expect(r.tagIds).toHaveLength(3)
+    expect(r.tagIds[0]).toBe('jp')
+    expect(r.catalog.filters.map((f) => f.name)).toEqual(['국적', '나이', '빈 필터', '모자이크'])
+    expect(r.catalog.filters[0].tags.map((t) => t.name)).toEqual(['일본', '한국', '서양'])
+  })
+  it('이미 있으면 카탈로그는 그대로', () => {
+    const r = resolveTagRefs(catalog, [{ filter: '국적', name: '한국' }])
+    expect(r.catalog).toBe(catalog)
+    expect(r.tagIds).toEqual(['kr'])
   })
 })

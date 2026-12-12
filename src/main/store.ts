@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, promises as fs, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
+import { EMPTY_CATALOG } from '@shared/filters'
 import type { FilterCatalog, ResumeEntry, SavedPlaylist, Settings, VideoTagMap } from '@shared/types'
 
 const DEFAULT_SETTINGS: Settings = {
@@ -15,13 +16,6 @@ const DEFAULT_SETTINGS: Settings = {
   resumePlayback: true,
   subtitleFontSize: 32,
   updateChannel: null
-}
-
-const DEFAULT_CATALOG: FilterCatalog = {
-  tags: [],
-  filters: [],
-  activeFilterIds: [],
-  matchMode: 'any'
 }
 
 const MAX_RESUME_ENTRIES = 500
@@ -114,8 +108,8 @@ export function initStore(): void {
   resume = new JsonFile('resume.json', {})
   seen = new JsonFile('seen.json', {})
   playlist = new JsonFile<SavedPlaylist>('playlist.json', { paths: [], current: -1 })
-  catalog = new JsonFile<FilterCatalog>('filters.json', DEFAULT_CATALOG)
-  videoTags = new JsonFile<VideoTagMap>('video-tags.json', {})
+  catalog = new JsonFile<FilterCatalog>('filter-catalog.json', EMPTY_CATALOG)
+  videoTags = new JsonFile<VideoTagMap>('video-tag-ids.json', {})
 }
 
 export function getSettings(): Settings {
@@ -207,6 +201,10 @@ export function setVideoTags(path: string, tagIds: string[]): void {
   if (tagIds.length === 0) delete all[k]
   else all[k] = [...new Set(tagIds)]
   videoTags.set(all)
+}
+
+export function hasVideoTags(path: string): boolean {
+  return key(path) in videoTags.get()
 }
 
 export function getVideoTags(path: string): string[] {

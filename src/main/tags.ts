@@ -1,7 +1,7 @@
 import { existsSync, promises as fs } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
-import type { FilterCatalog, TagDef } from '@shared/types'
-import { findTagByName, newId } from '@shared/filters'
+import type { FilterCatalog } from '@shared/types'
+import { pruneTagIds, resolveTagRefs, tagRefsFromIds, type TagRef } from '@shared/filters'
+import { getFilterCatalog, getVideoTags, hasVideoTags, setFilterCatalog, setVideoTags } from './store'
 
 /** 영상 옆 태그 파일. 예: movie.mp4 → movie.mp4.sage-tags.json */
 export function sidecarPath(videoPath: string): string {
@@ -9,63 +9,35 @@ export function sidecarPath(videoPath: string): string {
 }
 
 interface SidecarFile {
-  tags: string[]
+  version: 2
+  tags: TagRef[]
 }
 
-export async function readSidecarTagNames(videoPath: string): Promise<string[]> {
+export async function readSidecarTags(videoPath: string): Promise<TagRef[]> {
   const file = sidecarPath(videoPath)
   if (!existsSync(file)) return []
   try {
-    const data = JSON.parse(await fs.readFile(file, 'utf8')) as SidecarFile
-    return Array.isArray(data.tags)
-      ? data.tags.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
-      : []
+    const data = JSON.parse(await fs.readFile(file, 'utf8')) as Partial<SidecarFile>
+    if (!Array.isArray(data.tags)) return []
+    return data.tags.filter(
+      (t): t is TagRef =>
+        !!t && typeof t.filter === 'string' && typeof t.name === 'string' && !!t.filter.trim() && !!t.name.trim()
+    )
   } catch {
     return []
   }
 }
 
-export async function writeSidecarTagNames(videoPath: string, names: string[]): Promise<void> {
+export async function writeSidecarTags(videoPath: string, refs: TagRef[]): Promise<void> {
   const file = sidecarPath(videoPath)
-  const unique = [...new Set(names.map((n) => n.trim()).filter(Boolean))]
-  if (unique.length === 0) {
+  if (refs.length === 0) {
     if (existsSync(file)) await fs.unlink(file)
     return
   }
+  const body: SidecarFile = { version: 2, tags: refs }
   const tmp = file + '.tmp'
-  await fs.writeFile(tmp, JSON.stringify({ tags: unique }, null, 2), 'utf8')
+  await fs.writeFile(tmp, JSON.stringify(body, null, 2), 'utf8')
   await fs.rename(tmp, file)
-}
-
-/**
- * 사이드카 태그 이름을 카탈로그 id로 맞춘다.
- * 없는 이름은 카탈로그에 태그를 새로 만든다.
- */
-export function resolveTagNames(
-  catalog: FilterCatalog,
-  names: string[]
-): { catalog: FilterCatalog; tagIds: string[] } {
-  let tags = [...catalog.tags]
-  const ids: string[] = []
-  for (const raw of names) {
-    const name = raw.trim()
-    if (!name) continue
-    let tag = findTagByName(tags, name)
-    if (!tag) {
-      tag = { id: newId('tag'), name }
-      tags = [...tags, tag]
-    }
-    if (!ids.includes(tag.id)) ids.push(tag.id)
-  }
-  return {
-    catalog: tags === catalog.tags ? catalog : { ...catalog, tags },
-    tagIds: ids
-  }
-}
-
-export function tagNamesFromIds(tags: readonly TagDef[], ids: readonly string[]): string[] {
-  const map = new Map(tags.map((t) => [t.id, t.name]))
-  return ids.map((id) => map.get(id)).filter((n): n is string => !!n)
 }
 
 /** 휴지통으로 보낼 때 사이드카도 같이 지울 경로 */
@@ -74,30 +46,19 @@ export function sidecarIfExists(videoPath: string): string | null {
   return existsSync(p) ? p : null
 }
 
-/** 디버그/표시용 — 사이드카가 영상과 같은 폴더에 있는지 */
-export function sidecarLabel(videoPath: string): string {
-  return join(dirname(videoPath), basename(sidecarPath(videoPath)))
-}
-
-import {
-  getFilterCatalog,
-  getVideoTags,
-  setFilterCatalog,
-  setVideoTags
-} from './store'
-
 /** 앱 저장 + 영상 옆 사이드카에 같이 기록 */
 export async function assignVideoTags(path: string, tagIds: string[]): Promise<string[]> {
-  const unique = [...new Set(tagIds)]
-  setVideoTags(path, unique)
-  const names = tagNamesFromIds(getFilterCatalog().tags, unique)
-  await writeSidecarTagNames(path, names)
-  return unique
+  const catalog = getFilterCatalog()
+  const ids = pruneTagIds(catalog, tagIds)
+  setVideoTags(path, ids)
+  await writeSidecarTags(path, tagRefsFromIds(catalog, ids))
+  return ids
 }
 
 /**
- * 목록에 있는 영상들의 태그를 앱 저장과 사이드카에서 읽어 합친다.
- * 사이드카에만 있는 태그 이름은 카탈로그에 새로 만든다.
+ * 목록에 있는 영상들의 태그를 읽는다.
+ * 앱에 기록이 있으면 그것을(지운 태그는 뺀다), 없으면 영상 옆 사이드카를 읽어 오고
+ * 카탈로그에 없는 필터/태그는 새로 만든다.
  */
 export async function syncTagsForPaths(paths: string[]): Promise<{
   catalog: FilterCatalog
@@ -106,20 +67,25 @@ export async function syncTagsForPaths(paths: string[]): Promise<{
   let cat = getFilterCatalog()
   const tagsByPath: Record<string, string[]> = {}
   for (const path of paths) {
-    const fromApp = getVideoTags(path)
-    const fromFile = await readSidecarTagNames(path)
-    let ids = [...fromApp]
-    if (fromFile.length) {
-      const resolved = resolveTagNames(cat, fromFile)
-      cat = resolved.catalog
-      for (const id of resolved.tagIds) if (!ids.includes(id)) ids.push(id)
+    if (hasVideoTags(path)) {
+      const stored = getVideoTags(path)
+      const ids = pruneTagIds(cat, stored)
+      tagsByPath[path] = ids
+      if (ids.length !== stored.length) {
+        setVideoTags(path, ids)
+        await writeSidecarTags(path, tagRefsFromIds(cat, ids))
+      }
+      continue
     }
-    tagsByPath[path] = ids
-    if (ids.length !== fromApp.length || ids.some((id, i) => id !== fromApp[i])) {
-      setVideoTags(path, ids)
-      // 앱에만 있던 것도 사이드카에 맞춰 둔다
-      await writeSidecarTagNames(path, tagNamesFromIds(cat.tags, ids))
+    const refs = await readSidecarTags(path)
+    if (refs.length === 0) {
+      tagsByPath[path] = []
+      continue
     }
+    const resolved = resolveTagRefs(cat, refs)
+    cat = resolved.catalog
+    tagsByPath[path] = resolved.tagIds
+    setVideoTags(path, resolved.tagIds)
   }
   if (cat !== getFilterCatalog()) setFilterCatalog(cat)
   return { catalog: getFilterCatalog(), tagsByPath }

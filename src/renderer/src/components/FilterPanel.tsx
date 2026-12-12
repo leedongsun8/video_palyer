@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import type { FilterCatalog, FilterDef, FilterMatchMode, TagDef } from '@shared/types'
-import { findTagByName, newId } from '@shared/filters'
+import { findFilterByName, findTagByName, newId } from '@shared/filters'
 import { useT } from '../lib/i18n'
-import { CloseIcon, PlusIcon } from './Icons'
+import { CloseIcon } from './Icons'
 
 interface Props {
   open: boolean
@@ -11,92 +11,79 @@ interface Props {
   onToggleOpen: () => void
 }
 
+const MODES: { mode: FilterMatchMode; label: 'filterModeGrouped' | 'filterMatchAny' | 'filterMatchAll'; hint: 'filterModeGroupedHint' | 'filterMatchAnyHint' | 'filterMatchAllHint' }[] = [
+  { mode: 'grouped', label: 'filterModeGrouped', hint: 'filterModeGroupedHint' },
+  { mode: 'any', label: 'filterMatchAny', hint: 'filterMatchAnyHint' },
+  { mode: 'all', label: 'filterMatchAll', hint: 'filterMatchAllHint' }
+]
+
+/** 왼쪽 필터 패널. 줄 하나가 필터(분류)이고, 그 줄의 칩이 태그. 태그 칩을 눌러 재생목록을 거른다 */
 export function FilterPanel({ open, catalog, onChange, onToggleOpen }: Props) {
   const t = useT()
-  const [expandedFilter, setExpandedFilter] = useState<string | null>(null)
-  const [renamingFilter, setRenamingFilter] = useState<string | null>(null)
-  const [nameDraft, setNameDraft] = useState('')
-  const [tagDraft, setTagDraft] = useState('')
-  const [filterNameDraft, setFilterNameDraft] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [filterDraft, setFilterDraft] = useState('')
+  const [tagDrafts, setTagDrafts] = useState<Record<string, string>>({})
 
-  const save = (next: FilterCatalog) => onChange(next)
+  const { filters, activeTagIds, matchMode } = catalog
+  const patchFilter = (id: string, fn: (f: FilterDef) => FilterDef): void =>
+    onChange({ ...catalog, filters: filters.map((f) => (f.id === id ? fn(f) : f)) })
 
-  const toggleFilter = (id: string) => {
-    const on = catalog.activeFilterIds.includes(id)
-    save({
+  const toggleTag = (id: string): void =>
+    onChange({
       ...catalog,
-      activeFilterIds: on
-        ? catalog.activeFilterIds.filter((x) => x !== id)
-        : [...catalog.activeFilterIds, id]
+      activeTagIds: activeTagIds.includes(id) ? activeTagIds.filter((x) => x !== id) : [...activeTagIds, id]
+    })
+
+  const addFilter = (): void => {
+    const name = filterDraft.trim()
+    setFilterDraft('')
+    if (!name || findFilterByName(filters, name)) return
+    onChange({ ...catalog, filters: [...filters, { id: newId('flt'), name, tags: [] }] })
+  }
+
+  const renameFilter = (f: FilterDef, raw: string): void => {
+    const name = raw.trim()
+    const other = findFilterByName(filters, name)
+    if (!name || name === f.name || (other && other.id !== f.id)) return
+    patchFilter(f.id, (x) => ({ ...x, name }))
+  }
+
+  const removeFilter = (f: FilterDef): void => {
+    const gone = new Set(f.tags.map((x) => x.id))
+    onChange({
+      ...catalog,
+      filters: filters.filter((x) => x.id !== f.id),
+      activeTagIds: activeTagIds.filter((id) => !gone.has(id))
     })
   }
 
-  const setMode = (matchMode: FilterMatchMode) => save({ ...catalog, matchMode })
-  const clearActive = () => save({ ...catalog, activeFilterIds: [] })
-
-  const addTag = () => {
-    const name = tagDraft.trim()
-    if (!name || findTagByName(catalog.tags, name)) {
-      setTagDraft('')
-      return
-    }
-    save({ ...catalog, tags: [...catalog.tags, { id: newId('tag'), name }] })
-    setTagDraft('')
+  const moveFilter = (index: number, dir: -1 | 1): void => {
+    const to = index + dir
+    if (to < 0 || to >= filters.length) return
+    const next = [...filters]
+    ;[next[index], next[to]] = [next[to], next[index]]
+    onChange({ ...catalog, filters: next })
   }
 
-  const renameTag = (tag: TagDef, name: string) => {
-    const n = name.trim()
-    if (!n) return
-    const other = findTagByName(catalog.tags, n)
-    if (other && other.id !== tag.id) return
-    save({ ...catalog, tags: catalog.tags.map((x) => (x.id === tag.id ? { ...x, name: n } : x)) })
+  const addTag = (f: FilterDef): void => {
+    const name = (tagDrafts[f.id] ?? '').trim()
+    setTagDrafts((d) => ({ ...d, [f.id]: '' }))
+    if (!name || findTagByName(f.tags, name)) return
+    patchFilter(f.id, (x) => ({ ...x, tags: [...x.tags, { id: newId('tag'), name }] }))
   }
 
-  const removeTag = (id: string) => {
-    save({
+  const renameTag = (f: FilterDef, tag: TagDef, raw: string): void => {
+    const name = raw.trim()
+    const other = findTagByName(f.tags, name)
+    if (!name || name === tag.name || (other && other.id !== tag.id)) return
+    patchFilter(f.id, (x) => ({ ...x, tags: x.tags.map((y) => (y.id === tag.id ? { ...y, name } : y)) }))
+  }
+
+  const removeTag = (f: FilterDef, tag: TagDef): void => {
+    onChange({
       ...catalog,
-      tags: catalog.tags.filter((x) => x.id !== id),
-      filters: catalog.filters.map((f) => ({ ...f, tagIds: f.tagIds.filter((tid) => tid !== id) }))
-    })
-  }
-
-  const addFilter = () => {
-    const name = filterNameDraft.trim() || t('filterUntitled')
-    const id = newId('flt')
-    save({
-      ...catalog,
-      filters: [...catalog.filters, { id, name, tagIds: [] }]
-    })
-    setFilterNameDraft('')
-    setExpandedFilter(id)
-  }
-
-  const renameFilter = (filter: FilterDef, name: string) => {
-    const n = name.trim()
-    if (!n) return
-    save({
-      ...catalog,
-      filters: catalog.filters.map((f) => (f.id === filter.id ? { ...f, name: n } : f))
-    })
-  }
-
-  const removeFilter = (id: string) => {
-    save({
-      ...catalog,
-      filters: catalog.filters.filter((f) => f.id !== id),
-      activeFilterIds: catalog.activeFilterIds.filter((x) => x !== id)
-    })
-    if (expandedFilter === id) setExpandedFilter(null)
-  }
-
-  const toggleFilterTag = (filterId: string, tagId: string) => {
-    save({
-      ...catalog,
-      filters: catalog.filters.map((f) => {
-        if (f.id !== filterId) return f
-        const on = f.tagIds.includes(tagId)
-        return { ...f, tagIds: on ? f.tagIds.filter((x) => x !== tagId) : [...f.tagIds, tagId] }
-      })
+      filters: filters.map((x) => (x.id === f.id ? { ...x, tags: x.tags.filter((y) => y.id !== tag.id) } : x)),
+      activeTagIds: activeTagIds.filter((id) => id !== tag.id)
     })
   }
 
@@ -106,166 +93,140 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen }: Props) {
         <>
           <header className="panel-header">
             <span className="panel-title">{t('filters')}</span>
-            <button className="text-btn" onClick={onToggleOpen} title={t('panelHide')}>
-              {t('panelHide')}
-            </button>
+            <span className="panel-header-actions">
+              <button
+                className={`text-btn${editing ? ' primary' : ''}`}
+                onClick={() => setEditing((v) => !v)}
+                title={t('filterEditHint')}
+              >
+                {editing ? t('done') : t('edit')}
+              </button>
+              <button className="text-btn" onClick={onToggleOpen} title={t('panelHide')}>
+                {t('panelHide')}
+              </button>
+            </span>
           </header>
 
           <div className="filter-body">
-            <div className="filter-section">
-              <div className="filter-section-head">
-                <button
-                  className={`filter-chip${catalog.activeFilterIds.length === 0 ? ' active' : ''}`}
-                  onClick={clearActive}
-                >
-                  {t('filterAll')}
-                </button>
-              </div>
+            <div className="filter-top">
+              <button
+                className={`filter-chip${activeTagIds.length === 0 ? ' active' : ''}`}
+                onClick={() => onChange({ ...catalog, activeTagIds: [] })}
+              >
+                {t('filterAll')}
+              </button>
               <div className="segmented filter-mode">
-                <button
-                  className={catalog.matchMode === 'any' ? 'active' : ''}
-                  onClick={() => setMode('any')}
-                  title={t('filterMatchAnyHint')}
-                >
-                  {t('filterMatchAny')}
-                </button>
-                <button
-                  className={catalog.matchMode === 'all' ? 'active' : ''}
-                  onClick={() => setMode('all')}
-                  title={t('filterMatchAllHint')}
-                >
-                  {t('filterMatchAll')}
-                </button>
+                {MODES.map((m) => (
+                  <button
+                    key={m.mode}
+                    className={matchMode === m.mode ? 'active' : ''}
+                    onClick={() => onChange({ ...catalog, matchMode: m.mode })}
+                    title={t(m.hint)}
+                  >
+                    {t(m.label)}
+                  </button>
+                ))}
               </div>
-              <ul className="filter-list">
-                {catalog.filters.map((f) => {
-                  const active = catalog.activeFilterIds.includes(f.id)
-                  const renaming = renamingFilter === f.id
-                  const expanded = expandedFilter === f.id
-                  return (
-                    <li key={f.id} className={`filter-item${active ? ' active' : ''}`}>
-                      <div className="filter-item-row">
-                        <label className="filter-check">
-                          <input
-                            type="checkbox"
-                            checked={active}
-                            onChange={() => toggleFilter(f.id)}
-                          />
-                          {renaming ? (
-                            <input
-                              className="filter-rename"
-                              value={nameDraft}
-                              autoFocus
-                              onChange={(e) => setNameDraft(e.target.value)}
-                              onBlur={() => {
-                                renameFilter(f, nameDraft)
-                                setRenamingFilter(null)
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-                                if (e.key === 'Escape') setRenamingFilter(null)
-                              }}
-                              onClick={(e) => e.stopPropagation()}
-                            />
-                          ) : (
-                            <button
-                              className="filter-name"
-                              onDoubleClick={() => {
-                                setRenamingFilter(f.id)
-                                setNameDraft(f.name)
-                              }}
-                              onClick={() => toggleFilter(f.id)}
-                            >
-                              {f.name}
-                              <span className="filter-tag-count">{f.tagIds.length}</span>
-                            </button>
-                          )}
-                        </label>
+            </div>
+
+            {filters.length === 0 && <p className="muted filter-empty">{t('filterEmpty')}</p>}
+
+            <ul className="filter-rows">
+              {filters.map((f, index) => (
+                <li key={f.id} className="filter-row" data-filter={f.name}>
+                  <div className="filter-row-head">
+                    {editing ? (
+                      <>
+                        <input
+                          className="filter-input grow filter-row-rename"
+                          defaultValue={f.name}
+                          key={f.name}
+                          onBlur={(e) => renameFilter(f, e.target.value)}
+                          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                        />
                         <button
-                          className="text-btn tiny"
-                          onClick={() => setExpandedFilter(expanded ? null : f.id)}
+                          className="icon-btn small"
+                          title={t('moveUp')}
+                          disabled={index === 0}
+                          onClick={() => moveFilter(index, -1)}
                         >
-                          {t('edit')}
+                          ▲
+                        </button>
+                        <button
+                          className="icon-btn small"
+                          title={t('moveDown')}
+                          disabled={index === filters.length - 1}
+                          onClick={() => moveFilter(index, 1)}
+                        >
+                          ▼
                         </button>
                         <button
                           className="icon-btn small danger-ghost"
                           title={t('delete')}
-                          onClick={() => removeFilter(f.id)}
+                          onClick={() => removeFilter(f)}
                         >
                           <CloseIcon size={12} />
                         </button>
-                      </div>
-                      {expanded && (
-                        <div className="filter-tag-pick">
-                          {catalog.tags.length === 0 ? (
-                            <span className="muted">{t('noTagsYet')}</span>
-                          ) : (
-                            catalog.tags.map((tag) => (
-                              <button
-                                key={tag.id}
-                                className={`tag-chip${f.tagIds.includes(tag.id) ? ' on' : ''}`}
-                                onClick={() => toggleFilterTag(f.id, tag.id)}
-                              >
-                                {tag.name}
-                              </button>
-                            ))
-                          )}
-                        </div>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
+                      </>
+                    ) : (
+                      <span className="filter-row-name">{f.name}</span>
+                    )}
+                  </div>
+                  <div className="filter-row-tags">
+                    {f.tags.map((tag) =>
+                      editing ? (
+                        <span key={tag.id} className="tag-edit-chip">
+                          <input
+                            className="tag-edit-input"
+                            defaultValue={tag.name}
+                            key={tag.name}
+                            size={Math.max(2, tag.name.length + 1)}
+                            onBlur={(e) => renameTag(f, tag, e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                          />
+                          <button className="tag-edit-remove" title={t('delete')} onClick={() => removeTag(f, tag)}>
+                            <CloseIcon size={10} />
+                          </button>
+                        </span>
+                      ) : (
+                        <button
+                          key={tag.id}
+                          className={`tag-chip${activeTagIds.includes(tag.id) ? ' on' : ''}`}
+                          onClick={() => toggleTag(tag.id)}
+                        >
+                          {tag.name}
+                        </button>
+                      )
+                    )}
+                    {editing && (
+                      <input
+                        className="tag-add-input"
+                        value={tagDrafts[f.id] ?? ''}
+                        placeholder={t('tagAddPlaceholder')}
+                        onChange={(e) => setTagDrafts((d) => ({ ...d, [f.id]: e.target.value }))}
+                        onKeyDown={(e) => e.key === 'Enter' && addTag(f)}
+                      />
+                    )}
+                    {!editing && f.tags.length === 0 && <span className="muted">{t('filterNoTags')}</span>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            {editing && (
               <div className="filter-add-row">
                 <input
                   className="filter-input"
-                  value={filterNameDraft}
+                  value={filterDraft}
                   placeholder={t('filterNamePlaceholder')}
-                  onChange={(e) => setFilterNameDraft(e.target.value)}
+                  onChange={(e) => setFilterDraft(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && addFilter()}
                 />
-                <button className="icon-btn small" title={t('addFilter')} onClick={addFilter}>
-                  <PlusIcon />
+                <button className="text-btn primary" onClick={addFilter}>
+                  {t('addFilter')}
                 </button>
               </div>
-            </div>
-
-            <div className="filter-section">
-              <div className="panel-subtitle">{t('tags')}</div>
-              <ul className="tag-manage-list">
-                {catalog.tags.map((tag) => (
-                  <li key={tag.id} className="tag-manage-item">
-                    <input
-                      className="filter-input grow"
-                      defaultValue={tag.name}
-                      onBlur={(e) => renameTag(tag, e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-                      }}
-                    />
-                    <button
-                      className="icon-btn small danger-ghost"
-                      title={t('delete')}
-                      onClick={() => removeTag(tag.id)}
-                    >
-                      <CloseIcon size={12} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <div className="filter-add-row">
-                <input
-                  className="filter-input"
-                  value={tagDraft}
-                  placeholder={t('tagNamePlaceholder')}
-                  onChange={(e) => setTagDraft(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && addTag()}
-                />
-                <button className="icon-btn small" title={t('addTag')} onClick={addTag}>
-                  <PlusIcon />
-                </button>
-              </div>
-            </div>
+            )}
           </div>
         </>
       ) : (
