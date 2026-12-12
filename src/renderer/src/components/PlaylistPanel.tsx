@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { RepeatMode, ShuffleMode, TagDef } from '@shared/types'
+import type { RepeatMode, ShuffleMode } from '@shared/types'
 import { useT } from '../lib/i18n'
 import { CloseIcon, FolderOpenIcon, PlusIcon, RepeatIcon, ShuffleIcon } from './Icons'
 import { Menu, MenuDivider, MenuItem } from './Menu'
@@ -21,9 +21,7 @@ interface Props {
   emptyMessage?: string
   open?: boolean
   onToggleOpen?: () => void
-  allTags?: TagDef[]
-  tagsById?: Record<string, string[]>
-  onToggleTag?: (itemId: string, tagId: string) => void
+  onAddTag?: (index: number) => void
   onPlay: (index: number) => void
   onRemove: (index: number) => void
   onDelete: (index: number) => void
@@ -45,9 +43,7 @@ export function PlaylistPanel({
   emptyMessage,
   open = true,
   onToggleOpen,
-  allTags = [],
-  tagsById = {},
-  onToggleTag,
+  onAddTag,
   onPlay,
   onRemove,
   onDelete,
@@ -175,29 +171,7 @@ export function PlaylistPanel({
           <MenuItem onClick={runContext(onPlay)}>{t('play')}</MenuItem>
           <MenuItem onClick={runContext(onShowInFolder)}>{t('showInFolder')}</MenuItem>
           <MenuItem onClick={runContext(onRemove)}>{t('remove')}</MenuItem>
-          {allTags.length > 0 && onToggleTag && contextIndex >= 0 && (
-            <>
-              <MenuDivider />
-              <div className="menu-section-label">{t('tags')}</div>
-              {allTags.map((tag) => {
-                const item = items[contextIndex]
-                const on = !!item && (tagsById[item.id] ?? []).includes(tag.id)
-                return (
-                  <MenuItem
-                    key={tag.id}
-                    selected={on}
-                    onClick={() => {
-                      const i = contextIndex
-                      setContext(null)
-                      if (i >= 0) onToggleTag(items[i].id, tag.id)
-                    }}
-                  >
-                    {tag.name}
-                  </MenuItem>
-                )
-              })}
-            </>
-          )}
+          {onAddTag && <MenuItem onClick={runContext(onAddTag)}>{t('addTag')}</MenuItem>}
           <MenuDivider />
           <MenuItem onClick={runContext(onDelete)} hint="Del">
             <span className="danger-text">{t('deleteFile')}</span>

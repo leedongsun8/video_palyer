@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { isSubtitlePath } from '@shared/formats'
-import { matchesFilters } from '@shared/filters'
+import { EMPTY_CATALOG, groupTags, matchesFilters } from '@shared/filters'
 import type { FilterCatalog, RepeatMode, Settings, ShuffleMode, UpdateStatus } from '@shared/types'
 import { BookmarksPanel } from './components/BookmarksPanel'
 import { Controls, SPEEDS } from './components/Controls'
@@ -11,6 +11,8 @@ import logo from '../../../build/icon.png'
 import { FolderOpenIcon } from './components/Icons'
 import { PlaylistPanel, type PlaylistItem } from './components/PlaylistPanel'
 import { SubtitleOverlay } from './components/SubtitleOverlay'
+import { Menu, MenuItem } from './components/Menu'
+import { TagDialog } from './components/TagDialog'
 import { VideoTags } from './components/VideoTags'
 import { usePlayer } from './hooks/usePlayer'
 import { useSubtitles } from './hooks/useSubtitles'
@@ -67,12 +69,11 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
   const [resumeToast, setResumeToast] = useState<number | null>(null)
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>({ state: 'idle' })
   const [version, setVersion] = useState('')
-  const [catalog, setCatalog] = useState<FilterCatalog>({
-    tags: [],
-    filters: [],
-    activeFilterIds: [],
-    matchMode: 'any'
-  })
+  const [catalog, setCatalog] = useState<FilterCatalog>(EMPTY_CATALOG)
+  const [tagTarget, setTagTarget] = useState<{ path: string; name: string } | null>(null)
+  const tagTargetRef = useRef(tagTarget)
+  tagTargetRef.current = tagTarget
+  const [stageMenu, setStageMenu] = useState<{ x: number; y: number } | null>(null)
   /** 영상 경로 → 태그 id */
   const [tagsByPath, setTagsByPath] = useState<Record<string, string[]>>({})
 
@@ -119,6 +120,8 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
   const toggleTagOnPath = useCallback(async (path: string, tagId: string) => {
     const cur = tagsByPathRef.current[path] ?? []
     const next = cur.includes(tagId) ? cur.filter((id) => id !== tagId) : [...cur, tagId]
+    tagsByPathRef.current = { ...tagsByPathRef.current, [path]: next }
+    setTagsByPath((prev) => ({ ...prev, [path]: next }))
     const saved = await window.api.setVideoTags(path, next)
     setTagsByPath((prev) => ({ ...prev, [path]: saved }))
   }, [])
@@ -128,7 +131,7 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
     return matchesFilters(
       tagsByPathRef.current[path] ?? [],
       cat.filters,
-      cat.activeFilterIds,
+      cat.activeTagIds,
       cat.matchMode
     )
   }, [])
@@ -316,11 +319,11 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
       matchesFilters(
         tagsByPath[items[i].path] ?? [],
         catalog.filters,
-        catalog.activeFilterIds,
+        catalog.activeTagIds,
         catalog.matchMode
       )
     )
-  const filtering = catalog.activeFilterIds.length > 0
+  const filtering = catalog.activeTagIds.length > 0
   const visibleItems = visibleIndexes.map((i) => items[i])
   const visibleCurrent = visibleIndexes.indexOf(currentIndex)
   const shuffleOn = settings.shuffle !== 'off'
@@ -564,6 +567,7 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
 
   // ---------- 키보드 ----------
   const keyHandler = (e: KeyboardEvent): void => {
+    if (tagTargetRef.current) return
     if (deleteTargetRef.current) {
       // 확인 창이 떠 있는 동안 다른 단축키는 막는다(Enter가 전체화면으로 가지 않게)
       e.preventDefault()
@@ -796,6 +800,11 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
             ref={stageRef}
             className={`stage${zoom.zoomed ? ' zoomed' : ''}${stagePointer.panning ? ' panning' : ''}`}
             {...stagePointer.handlers}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              if (!player.info || (e.target as Element).closest('button, input, .controls, .menu, .modal, .toast')) return
+              setStageMenu({ x: e.clientX, y: e.clientY })
+            }}
           >
             <video ref={videoRef} className="video" style={zoom.style} playsInline />
 
@@ -823,9 +832,7 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
             {player.info && (
               <VideoTags
                 mediaKey={player.info.path}
-                allTags={catalog.tags}
-                selectedIds={tagsByPath[player.info.path] ?? []}
-                onToggle={(tagId) => void toggleTagOnPath(player.info!.path, tagId)}
+                groups={groupTags(catalog, tagsByPath[player.info.path] ?? [])}
               />
             )}
 
@@ -907,13 +914,9 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
               }
               repeat={settings.repeat}
               shuffle={settings.shuffle}
-              allTags={catalog.tags}
-              tagsById={Object.fromEntries(
-                visibleItems.map((it) => [it.id, tagsByPath[it.path] ?? []])
-              )}
-              onToggleTag={(itemId, tagId) => {
-                const item = itemsRef.current.find((it) => it.id === itemId)
-                if (item) void toggleTagOnPath(item.path, tagId)
+              onAddTag={(i) => {
+                const item = itemsRef.current[visibleIndexes[i]]
+                if (item) setTagTarget({ path: item.path, name: item.name })
               }}
               onPlay={(i) => void playIndex(visibleIndexes[i])}
               onRemove={(i) => removeItem(visibleIndexes[i])}
@@ -948,6 +951,37 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
       </div>
 
       {dragOver && <div className="drop-overlay">{t('dropHint')}</div>}
+      {stageMenu && player.info && (
+        <Menu
+          onClose={() => setStageMenu(null)}
+          style={{
+            position: 'fixed',
+            left: Math.min(stageMenu.x, window.innerWidth - 200),
+            right: 'auto',
+            top: Math.min(stageMenu.y, window.innerHeight - 60),
+            bottom: 'auto'
+          }}
+        >
+          <MenuItem
+            onClick={() => {
+              const info = player.info
+              setStageMenu(null)
+              if (info) setTagTarget({ path: info.path, name: info.name })
+            }}
+          >
+            {t('addTag')}
+          </MenuItem>
+        </Menu>
+      )}
+      {tagTarget && (
+        <TagDialog
+          name={tagTarget.name}
+          catalog={catalog}
+          selectedIds={tagsByPath[tagTarget.path] ?? []}
+          onToggle={(tagId) => void toggleTagOnPath(tagTarget.path, tagId)}
+          onClose={() => setTagTarget(null)}
+        />
+      )}
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
       {deleteTarget && (
         <DeleteDialog

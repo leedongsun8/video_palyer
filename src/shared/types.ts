@@ -60,25 +60,31 @@ export type RepeatMode = 'none' | 'all' | 'one'
 /** off: 순서대로, unseen: 안 본 것만 랜덤(다 보면 기록을 지우고 다시), random: 본 것과 상관없이 랜덤 */
 export type ShuffleMode = 'off' | 'unseen' | 'random'
 export type UpdateChannel = 'stable' | 'beta'
-/** 고른 필터들 사이: any=하나라도, all=전부 */
-export type FilterMatchMode = 'any' | 'all'
+/**
+ * 고른 태그로 거르는 방식
+ * - grouped: 같은 필터 안에서는 하나라도, 서로 다른 필터끼리는 모두 맞아야 함
+ * - any: 고른 태그 중 하나라도
+ * - all: 고른 태그를 전부
+ */
+export type FilterMatchMode = 'grouped' | 'any' | 'all'
 
 export interface TagDef {
   id: string
   name: string
 }
 
-/** 필터 = 태그 묶음. 필터 안 태그는 OR로 맞춘다 */
+/** 필터 = 분류(국적, 나이…). 안에 태그(일본, 한국…)가 줄지어 있다 */
 export interface FilterDef {
   id: string
   name: string
-  tagIds: string[]
+  tags: TagDef[]
 }
 
 export interface FilterCatalog {
-  tags: TagDef[]
+  version: 2
   filters: FilterDef[]
-  activeFilterIds: string[]
+  /** 필터 패널에서 켜 둔 태그 */
+  activeTagIds: string[]
   matchMode: FilterMatchMode
 }
 

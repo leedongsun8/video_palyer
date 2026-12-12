@@ -43,7 +43,6 @@ const state = () =>
     filterOpen: !!document.querySelector('.filter-slot:not(.collapsed) .filter-body'),
     bookmarksOpen: !!document.querySelector('.bookmarks-slot:not(.collapsed) .bookmarks-placeholder'),
     playlistOpen: !!document.querySelector('.playlist-slot:not(.collapsed) .playlist-list, .playlist-slot:not(.collapsed) .playlist-empty'),
-    tags: [...document.querySelectorAll('.video-tags .tag-chip.on')].map((e) => e.textContent),
     empty: document.querySelector('.playlist-empty')?.textContent ?? null
   }))
 
@@ -57,7 +56,7 @@ const widths = await page.evaluate(() => {
   const stage = document.querySelector('.stage').getBoundingClientRect()
   return { filterW: filter.width, stageW: stage.width }
 })
-await page.click('.filter-slot .text-btn')
+await page.click('.filter-slot .text-btn:has-text("접기")')
 await sleep(300)
 const widths2 = await page.evaluate(() => {
   const filter = document.querySelector('.filter-slot').getBoundingClientRect()
@@ -77,64 +76,126 @@ await page.waitForSelector('.playlist-item')
 await page.waitForFunction(() => !!document.querySelector('video')?.src)
 await sleep(500)
 
-// 태그/필터 만들기
-await page.fill('input[placeholder="태그 이름"]', '선호')
-await page.click('button[title="태그 추가"]')
-await page.fill('input[placeholder="태그 이름"]', '액션')
-await page.click('button[title="태그 추가"]')
-await page.fill('input[placeholder="필터 이름"]', '선호만')
-await page.click('button[title="필터 추가"]')
+// 필터(줄) / 태그(칩) 만들기 — 표에서 바로 편집
+await page.click('.filter-slot .panel-header .text-btn:has-text("편집")')
+const addFilter = async (name, tags) => {
+  await page.fill('input[placeholder^="새 필터 이름"]', name)
+  await page.keyboard.press('Enter')
+  const row = page.locator(`.filter-row[data-filter="${name}"]`)
+  await row.waitFor()
+  for (const tag of tags) {
+    await row.locator('.tag-add-input').fill(tag)
+    await page.keyboard.press('Enter')
+  }
+}
+await addFilter('국적', ['일본', '한국', '서양'])
+await addFilter('나이', ['로리', '숙녀'])
 await sleep(300)
-// 필터 추가 직후 태그 고르는 칸이 열린다
-await page.locator('.filter-tag-pick .tag-chip', { hasText: '선호' }).click()
+await page.click('.filter-slot .panel-header .text-btn:has-text("완료")')
 await sleep(200)
+const rows = await page.evaluate(() =>
+  [...document.querySelectorAll('.filter-row')].map((r) => [
+    r.querySelector('.filter-row-name')?.textContent,
+    [...r.querySelectorAll('.tag-chip')].map((c) => c.textContent)
+  ])
+)
+check(
+  '필터 줄마다 태그 칩이 보임',
+  JSON.stringify(rows) === JSON.stringify([['국적', ['일본', '한국', '서양']], ['나이', ['로리', '숙녀']]]),
+  rows
+)
 
 s = await state()
 const playing = s.title
 check('영상 재생 중', !!playing && NAMES.includes(playing), s)
 
-// 현재 영상에 태그 (버튼은 항상 보임). 필터 패널과 겹칠 수 있어 JS로 클릭한다.
-await page.waitForSelector('.video-tags .tag-edit-btn', { timeout: 5000 })
-await page.evaluate(() => document.querySelector('.video-tags .tag-edit-btn').click())
-await sleep(200)
-await page.evaluate(() => {
-  const chip = [...document.querySelectorAll('.video-tags-picker .tag-chip')].find((e) =>
-    e.textContent.includes('선호')
-  )
-  chip?.click()
-})
+// 재생 화면 오른쪽 클릭 → 태그 추가 → 팝업에서 여러 개 체크
+const stageBox = await page.locator('.stage').boundingBox()
+await page.mouse.click(stageBox.x + stageBox.width / 2, stageBox.y + stageBox.height / 2 - 60, { button: 'right' })
+await page.locator('.menu-item', { hasText: '태그 추가' }).click()
+await page.waitForSelector('.tag-dialog')
+const dialogGroups = await page.evaluate(() =>
+  [...document.querySelectorAll('.tag-dialog-group')].map((g) => [
+    g.querySelector('.tag-dialog-filter')?.textContent,
+    [...g.querySelectorAll('.tag-check span')].map((x) => x.textContent)
+  ])
+)
+check('팝업에 등록된 필터/태그가 모두 나옴', dialogGroups.length === 2 && dialogGroups[0][1].length === 3, dialogGroups)
+await page.locator('.tag-check', { hasText: '일본' }).locator('input').check()
+await page.locator('.tag-check', { hasText: '숙녀' }).locator('input').check()
 await sleep(400)
-s = await state()
-check('재생 화면에 태그 칩이 보임', s.tags.includes('선호'), s)
+await page.keyboard.press('Escape')
+await sleep(200)
+check('Esc로 팝업 닫힘', (await page.locator('.tag-dialog').count()) === 0, null)
 
 const sidecar = join(folder, `${playing}.sage-tags.json`)
-check('사이드카 파일에 태그 저장', existsSync(sidecar) && readFileSync(sidecar, 'utf8').includes('선호'), sidecar)
+const sidecarJson = existsSync(sidecar) ? JSON.parse(readFileSync(sidecar, 'utf8')) : null
+check(
+  '사이드카에 필터명+태그명 저장',
+  sidecarJson?.version === 2 &&
+    JSON.stringify(sidecarJson.tags) ===
+      JSON.stringify([{ filter: '국적', name: '일본' }, { filter: '나이', name: '숙녀' }]),
+  sidecarJson
+)
 
-// 필터 적용 → 태그 없는 영상은 목록에서 빠짐
-await page.locator('.filter-item', { hasText: '선호만' }).locator('input[type="checkbox"]').check()
+// 재생목록 오른쪽 클릭 → 태그 추가
+await page.locator('.playlist-item', { hasText: '나.mp4' }).click({ button: 'right' })
+await page.locator('.menu-item', { hasText: '태그 추가' }).click()
+await page.waitForSelector('.tag-dialog')
+await page.locator('.tag-check', { hasText: '한국' }).locator('input').check()
 await sleep(400)
+await page.click('.tag-dialog .dialog-actions .text-btn')
+await sleep(200)
+const sidecar2 = join(folder, '나.mp4.sage-tags.json')
+check(
+  '재생목록 메뉴로 태그 → 사이드카',
+  existsSync(sidecar2) && readFileSync(sidecar2, 'utf8').includes('한국'),
+  null
+)
+
+// 필터 걸기. 일본 → 재생 중인 영상만
+const chip = (name) => page.locator('.filter-row .tag-chip', { hasText: name })
+await chip('일본').click()
+await sleep(300)
 s = await state()
-check('필터 적용 시 태그 있는 영상만 목록에', s.items.length === 1 && s.items[0] === playing, s)
+check('태그 칩 → 그 태그 가진 영상만', s.items.length === 1 && s.items[0] === playing, s)
+
+// 필터별: 국적(일본|한국) + 나이(숙녀) → 같은 줄은 OR, 줄끼리 AND
+await chip('한국').click()
+await sleep(200)
+s = await state()
+check('같은 필터 안은 하나라도(일본+한국)', s.items.length === 2, s)
+await chip('숙녀').click()
+await sleep(300)
+s = await state()
+check('다른 필터끼리는 모두(국적 AND 숙녀)', s.items.length === 1 && s.items[0] === playing, s)
+
+await page.locator('.filter-mode button', { hasText: '전부' }).click()
+await sleep(300)
+s = await state()
+check('전부 모드: 일본+한국+숙녀 모두 가진 영상 없음', s.items.length === 0, s)
+await page.locator('.filter-mode button', { hasText: '하나라도' }).click()
+await sleep(300)
+s = await state()
+check('하나라도 모드: 고른 태그 중 하나라도', s.items.length === 2, s)
 
 await page.click('.filter-chip', { hasText: '전체' })
 await sleep(300)
 s = await state()
 check('전체 → 목록 복구', s.items.length === 3, s)
 
-// 재생목록 오른쪽 클릭으로 태그
-await page.locator('.playlist-item', { hasText: '나.mp4' }).click({ button: 'right' })
-await sleep(200)
-await page.locator('.menu-item', { hasText: '액션' }).click()
-await sleep(400)
-check('재생목록 메뉴로 태그 → 사이드카', existsSync(join(folder, '나.mp4.sage-tags.json')), null)
-
-// AND/OR 모드 버튼 존재
-check(
-  '하나라도/전부 모드 전환 가능',
-  (await page.locator('.filter-mode button', { hasText: '하나라도' }).count()) === 1 &&
-    (await page.locator('.filter-mode button', { hasText: '전부' }).count()) === 1,
-  null
-)
+// 다시 시작해도 필터/태그가 남는다
+await app.close()
+await launch()
+await page.waitForSelector('.playlist-item')
+await sleep(800)
+const rows2 = await page.evaluate(() => document.querySelectorAll('.filter-row .tag-chip').length)
+check('재시작 후 필터/태그 유지', rows2 === 5, rows2)
+await chip('한국').click()
+await sleep(300)
+s = await state()
+check('재시작 후에도 영상 태그 유지', s.items.length === 1 && s.items[0] === '나.mp4', s)
+await page.click('.filter-chip', { hasText: '전체' })
 
 await app.close()
 rmSync(userData, { recursive: true, force: true })
