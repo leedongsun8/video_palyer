@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
+import { useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 
 /** 이만큼(px) 움직이기 전에 떼면 클릭, 넘으면 끌기 */
 const DRAG_THRESHOLD = 5
-/** 두 번째 클릭을 기다리는 시간. 이 안에 다시 누르면 더블클릭 */
-const DOUBLE_CLICK_MS = 250
+/** 첫 클릭 뒤 이 시간 안에 같은 자리를 다시 클릭하면 더블클릭 */
+const DOUBLE_CLICK_MS = 400
+/** 더블클릭으로 보는 두 클릭 사이 최대 거리(px) */
+const DOUBLE_CLICK_DISTANCE = 8
 /** 영상 화면 위에 떠 있는 조작 UI. 여기서 누른 것은 재생/일시정지나 끌기로 보지 않는다 */
 const IGNORE_SELECTOR = 'button, a, input, select, textarea, .controls, .menu, .modal, .toast'
 
@@ -18,7 +20,6 @@ interface Press {
 }
 
 export interface StagePointerOptions {
-  onClick: () => void
   onDoubleClick: () => void
   onMiddleClick: () => void
   /** true면 끌었을 때 창 대신 확대한 화면을 움직인다 */
@@ -28,24 +29,17 @@ export interface StagePointerOptions {
 
 /**
  * 영상 화면의 마우스 동작:
- * - 누르고 움직이지 않고 떼기: onClick (더블클릭과 구분하려고 잠시 기다린 뒤 실행)
- * - 빠르게 두 번 클릭: onDoubleClick (onClick은 실행되지 않음)
+ * - 한 번 클릭: 아무 일도 없음
+ * - 빠르게 두 번 클릭: onDoubleClick
  * - 휠 버튼 클릭: onMiddleClick
  * - 누르고 끌기: 확대 중이면 화면 이동(onPan), 아니면 창 이동
  */
 export function useStagePointer(options: StagePointerOptions) {
   const press = useRef<Press | null>(null)
-  const clickTimer = useRef<number | null>(null)
+  const lastClick = useRef<{ time: number; screenX: number; screenY: number } | null>(null)
   const opts = useRef(options)
   opts.current = options
   const [panning, setPanning] = useState(false)
-
-  const cancelPendingClick = (): void => {
-    if (clickTimer.current !== null) window.clearTimeout(clickTimer.current)
-    clickTimer.current = null
-  }
-
-  useEffect(() => cancelPendingClick, [])
 
   const release = (): void => {
     const p = press.current
@@ -80,7 +74,7 @@ export function useStagePointer(options: StagePointerOptions) {
           return
         }
         if (Math.hypot(e.screenX - p.screenX, e.screenY - p.screenY) < DRAG_THRESHOLD) return
-        cancelPendingClick()
+        lastClick.current = null
         if (opts.current.canPan()) {
           p.mode = 'pan'
           setPanning(true)
@@ -100,14 +94,16 @@ export function useStagePointer(options: StagePointerOptions) {
           return
         }
         press.current = null
-        if (clickTimer.current !== null) {
-          cancelPendingClick()
+        const prev = lastClick.current
+        if (
+          prev &&
+          e.timeStamp - prev.time <= DOUBLE_CLICK_MS &&
+          Math.hypot(e.screenX - prev.screenX, e.screenY - prev.screenY) <= DOUBLE_CLICK_DISTANCE
+        ) {
+          lastClick.current = null
           opts.current.onDoubleClick()
         } else {
-          clickTimer.current = window.setTimeout(() => {
-            clickTimer.current = null
-            opts.current.onClick()
-          }, DOUBLE_CLICK_MS)
+          lastClick.current = { time: e.timeStamp, screenX: e.screenX, screenY: e.screenY }
         }
       },
       onPointerCancel: release,

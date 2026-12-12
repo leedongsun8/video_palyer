@@ -719,10 +719,9 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
   }
 
   const stagePointer = useStagePointer({
-    onClick: () => {
+    onDoubleClick: () => {
       if (player.info) player.togglePlay()
     },
-    onDoubleClick: toggleFullscreen,
     onMiddleClick: resetZoom,
     canPan: zoom.isZoomed,
     onPan: zoom.pan

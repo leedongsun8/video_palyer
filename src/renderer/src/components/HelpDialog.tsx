@@ -25,8 +25,7 @@ const SHORTCUTS: [string, TKey][] = [
 ]
 
 const MOUSE: [TKey, TKey][] = [
-  ['mClick', 'kPlayPause'],
-  ['mDoubleClick', 'kFullscreen'],
+  ['mDoubleClick', 'kPlayPause'],
   ['mWheel', 'kZoom'],
   ['mCtrlWheel', 'kVolume'],
   ['mMiddleClick', 'kZoomReset'],

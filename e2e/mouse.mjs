@@ -60,6 +60,11 @@ async function clickAt(p) {
   xdo('click', 1)
 }
 
+async function dblAt(p) {
+  xdo('mousemove', '--sync', p.x, p.y)
+  xdo('click', '--repeat', 2, '--delay', 80, 1)
+}
+
 async function drag(from, to, steps = 20) {
   xdo('mousemove', '--sync', from.x, from.y)
   xdo('mousedown', 1)
@@ -86,23 +91,25 @@ const NORMAL = { x: 200, y: 150, width: 1000, height: 600 }
 await setBounds(NORMAL)
 await sleep(500)
 
-// 1. 한 번 클릭: 더블클릭인지 기다렸다가 일시정지
+// 1. 한 번 클릭: 아무 일도 없음
 let c = await stageCenter()
 await clickAt(c)
-await sleep(100)
-const stillPlaying = !(await paused())
-await sleep(400)
-check('클릭 → 잠시 뒤 일시정지', stillPlaying && (await paused()), { stillPlaying })
-await clickAt(c)
-await sleep(500)
-check('다시 클릭 → 재생', !(await paused()), {})
+await sleep(700)
+check('한 번 클릭 → 아무 일도 없음(재생 유지, 전체화면 아님)', !(await paused()) && !(await win()).fullscreen, {})
 
-// 2. 더블클릭: 전체화면, 재생 상태는 그대로
-xdo('mousemove', '--sync', c.x, c.y)
-xdo('click', '--repeat', 2, '--delay', 80, 1)
+// 2. 더블클릭: 일시정지 / 다시 더블클릭: 재생. 전체화면은 되지 않음
+await dblAt(c)
+await sleep(700)
+check('더블클릭 → 일시정지', (await paused()) && !(await win()).fullscreen, {})
+await dblAt(c)
+await sleep(700)
+check('다시 더블클릭 → 재생', !(await paused()) && !(await win()).fullscreen, {})
+
+// Enter: 전체화면
+await page.keyboard.press('Enter')
 await sleep(1200)
 let w = await win()
-check('더블클릭 → 전체화면, 재생 유지', w.fullscreen && !(await paused()), w)
+check('Enter → 전체화면, 재생 유지', w.fullscreen && !(await paused()), w)
 
 // 3. 전체화면에서 끌기 → 전체화면 해제 + 원래 크기로 커서를 따라옴
 c = { x: Math.round(w.screen.width / 2), y: Math.round(w.screen.height / 2) }
@@ -149,9 +156,7 @@ c = await stageCenter()
 await drag(c, { x: c.x + 3, y: c.y + 2 }, 3)
 await sleep(300)
 w = await win()
-check('3px 움직임은 클릭 → 일시정지, 창 그대로', (await paused()) && w.bounds.x === before.x, w.bounds)
-await clickAt(c)
-await sleep(500)
+check('3px 움직임은 클릭 → 아무 일도 없음, 창 그대로', !(await paused()) && w.bounds.x === before.x, w.bounds)
 
 // 6. 왼쪽 끝에 놓기 → 왼쪽 반 화면
 c = await stageCenter()
@@ -313,13 +318,13 @@ check(
   { z, cx }
 )
 
-// 17. 확대 중에도 클릭은 재생/일시정지
-await clickAt(point)
-await sleep(500)
+// 17. 확대 중에도 더블클릭은 재생/일시정지
+await dblAt(point)
+await sleep(700)
 const pausedZoomed = await paused()
-await clickAt(point)
-await sleep(500)
-check('확대 중 클릭 → 일시정지/재생', pausedZoomed && !(await paused()), {})
+await dblAt(point)
+await sleep(700)
+check('확대 중 더블클릭 → 일시정지/재생', pausedZoomed && !(await paused()), {})
 
 // 18. 휠 버튼 클릭 → 원래 크기
 xdo('mousemove', '--sync', point.x, point.y)
