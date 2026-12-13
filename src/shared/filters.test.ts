@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupTags, matchesFilters, pruneTagIds, resolveTagRefs, tagRefsFromIds } from './filters'
+import { groupTags, matchesFilters, moveTag, pruneTagIds, resolveTagRefs, tagRefsFromIds } from './filters'
 import type { FilterCatalog, FilterDef } from './types'
 
 const filters: FilterDef[] = [
@@ -77,5 +77,27 @@ describe('resolveTagRefs', () => {
     const r = resolveTagRefs(catalog, [{ filter: '국적', name: '한국' }])
     expect(r.catalog).toBe(catalog)
     expect(r.tagIds).toEqual(['kr'])
+  })
+})
+
+describe('moveTag', () => {
+  const ids = (fs: readonly FilterDef[], id: string): string[] => fs.find((f) => f.id === id)!.tags.map((t) => t.id)
+
+  it('같은 필터 안에서 앞으로 / 맨 뒤로', () => {
+    expect(ids(moveTag(filters, 'kr', 'f1', 'jp'), 'f1')).toEqual(['kr', 'jp'])
+    expect(ids(moveTag(filters, 'jp', 'f1', null), 'f1')).toEqual(['kr', 'jp'])
+  })
+
+  it('다른 필터로 옮기면 원래 필터에서는 빠진다', () => {
+    const moved = moveTag(filters, 'jp', 'f2', null)
+    expect(ids(moved, 'f1')).toEqual(['kr'])
+    expect(ids(moved, 'f2')).toContain('jp')
+  })
+
+  it('자리가 그대로면 같은 배열', () => {
+    expect(moveTag(filters, 'jp', 'f1', 'jp')).toBe(filters)
+    expect(moveTag(filters, 'jp', 'f1', 'kr')).toBe(filters)
+    expect(moveTag(filters, 'nope', 'f1', null)).toBe(filters)
+    expect(moveTag(filters, 'jp', 'nope', null)).toBe(filters)
   })
 })

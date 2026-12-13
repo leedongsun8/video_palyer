@@ -20,6 +20,8 @@ interface Press {
 }
 
 export interface StagePointerOptions {
+  /** 끌지 않고 뗀 모든 클릭(더블클릭의 첫 클릭 포함) */
+  onClick?: () => void
   onDoubleClick: () => void
   onMiddleClick: () => void
   /** true면 끌었을 때 창 대신 확대한 화면을 움직인다 */
@@ -29,7 +31,7 @@ export interface StagePointerOptions {
 
 /**
  * 영상 화면의 마우스 동작:
- * - 한 번 클릭: 아무 일도 없음
+ * - 한 번 클릭: onClick (재생 상태는 그대로)
  * - 빠르게 두 번 클릭: onDoubleClick
  * - 휠 버튼 클릭: onMiddleClick
  * - 누르고 끌기: 확대 중이면 화면 이동(onPan), 아니면 창 이동
@@ -94,6 +96,7 @@ export function useStagePointer(options: StagePointerOptions) {
           return
         }
         press.current = null
+        opts.current.onClick?.()
         const prev = lastClick.current
         if (
           prev &&

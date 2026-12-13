@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type DragEvent, type ReactNode } from 'react'
 import type { FilterCatalog, FilterDef, FilterMatchMode, TagDef } from '@shared/types'
-import { findFilterByName, findTagByName, newId } from '@shared/filters'
+import { findFilterByName, findTagByName, moveTag, newId } from '@shared/filters'
 import { useT } from '../lib/i18n'
 import { CloseIcon } from './Icons'
 
@@ -24,6 +24,8 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: 
   const [editing, setEditing] = useState(false)
   const [filterDraft, setFilterDraft] = useState('')
   const [tagDrafts, setTagDrafts] = useState<Record<string, string>>({})
+  const [dragTagId, setDragTagId] = useState<string | null>(null)
+  const [drop, setDrop] = useState<{ filterId: string; beforeId: string | null; targetId: string | null; after: boolean } | null>(null)
 
   const { filters, activeTagIds, matchMode } = catalog
   const patchFilter = (id: string, fn: (f: FilterDef) => FilterDef): void =>
@@ -87,6 +89,46 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: 
       activeTagIds: activeTagIds.filter((id) => id !== tag.id)
     })
   }
+
+  const endDrag = (): void => {
+    setDragTagId(null)
+    setDrop(null)
+  }
+
+  const commitDrop = (e: DragEvent): void => {
+    e.preventDefault()
+    if (dragTagId && drop) {
+      const next = moveTag(filters, dragTagId, drop.filterId, drop.beforeId)
+      if (next !== filters) onChange({ ...catalog, filters: [...next] })
+    }
+    endDrag()
+  }
+
+  /** 태그 칩을 끌어서 순서를 바꾼다. 칩의 왼쪽 절반에 놓으면 앞, 오른쪽 절반이면 뒤 */
+  const chipDnd = (f: FilterDef, tag: TagDef, index: number) => ({
+    draggable: true,
+    onDragStart: (e: DragEvent) => {
+      e.dataTransfer.setData('application/x-sage-tag', tag.id)
+      e.dataTransfer.effectAllowed = 'move'
+      setDragTagId(tag.id)
+    },
+    onDragEnd: endDrag,
+    onDragOver: (e: DragEvent) => {
+      if (!dragTagId) return
+      e.preventDefault()
+      const rect = e.currentTarget.getBoundingClientRect()
+      const after = e.clientX > rect.left + rect.width / 2
+      setDrop({ filterId: f.id, beforeId: after ? (f.tags[index + 1]?.id ?? null) : tag.id, targetId: tag.id, after })
+    },
+    onDrop: commitDrop
+  })
+
+  const dropClass = (tag: TagDef): string =>
+    dragTagId && drop?.targetId === tag.id && drop.beforeId !== dragTagId
+      ? drop.after
+        ? ' drop-after'
+        : ' drop-before'
+      : ''
 
   return (
     <aside className={`side-slot filter-slot${open ? '' : ' collapsed'}`}>
@@ -173,10 +215,25 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: 
                       <span className="filter-row-name">{f.name}</span>
                     )}
                   </div>
-                  <div className="filter-row-tags">
-                    {f.tags.map((tag) =>
+                  <div
+                    className={`filter-row-tags${dragTagId && drop?.filterId === f.id && drop.targetId === null ? ' drop-end' : ''}`}
+                    onDragOver={(e) => {
+                      if (!dragTagId || e.target !== e.currentTarget) return
+                      e.preventDefault()
+                      setDrop({ filterId: f.id, beforeId: null, targetId: null, after: true })
+                    }}
+                    onDrop={commitDrop}
+                  >
+                    {f.tags.map((tag, ti) =>
                       editing ? (
-                        <span key={tag.id} className="tag-edit-chip">
+                        <span
+                          key={tag.id}
+                          className={`tag-edit-chip${dragTagId === tag.id ? ' dragging' : ''}${dropClass(tag)}`}
+                          {...chipDnd(f, tag, ti)}
+                        >
+                          <span className="tag-grip" title={t('dragToReorder')}>
+                            ⋮⋮
+                          </span>
                           <input
                             className="tag-edit-input"
                             defaultValue={tag.name}
@@ -192,8 +249,10 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: 
                       ) : (
                         <button
                           key={tag.id}
-                          className={`tag-chip${activeTagIds.includes(tag.id) ? ' on' : ''}`}
+                          className={`tag-chip${activeTagIds.includes(tag.id) ? ' on' : ''}${dragTagId === tag.id ? ' dragging' : ''}${dropClass(tag)}`}
                           onClick={() => toggleTag(tag.id)}
+                          title={t('dragToReorder')}
+                          {...chipDnd(f, tag, ti)}
                         >
                           {tag.name}
                         </button>
