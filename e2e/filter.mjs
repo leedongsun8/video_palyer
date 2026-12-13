@@ -154,6 +154,12 @@ const stageBox = await page.locator('.stage').boundingBox()
 await page.mouse.click(stageBox.x + stageBox.width / 2, stageBox.y + stageBox.height / 2 - 60, { button: 'right' })
 await page.locator('.menu-item', { hasText: '태그 추가' }).click()
 await page.waitForSelector('.tag-dialog')
+const dlg = await page.evaluate(() => {
+  const d = document.querySelector('.tag-dialog')
+  return { w: d.getBoundingClientRect().width, noScroll: d.scrollHeight <= d.clientHeight }
+})
+check('태그 팝업이 넓고 스크롤 없이 한 화면에 보임', dlg.w >= 800 && dlg.noScroll, dlg)
+await page.screenshot({ path: '/tmp/tagdialog.png' })
 const dialogGroups = await page.evaluate(() =>
   [...document.querySelectorAll('.tag-dialog-group')].map((g) => [
     g.querySelector('.tag-dialog-filter')?.textContent,
