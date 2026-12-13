@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react'
 import { isSubtitlePath } from '@shared/formats'
+import { MIN_STAGE_HEIGHT, MIN_STAGE_WIDTH, clampPanelSize, type PanelKey } from '@shared/panelSize'
 import { EMPTY_CATALOG, groupTags, matchesFilters } from '@shared/filters'
 import type { FilterCatalog, RepeatMode, Settings, ShuffleMode, UpdateStatus } from '@shared/types'
 import { BookmarksPanel } from './components/BookmarksPanel'
@@ -12,6 +13,7 @@ import { FolderOpenIcon } from './components/Icons'
 import { PlaylistPanel, type PlaylistItem } from './components/PlaylistPanel'
 import { SubtitleOverlay } from './components/SubtitleOverlay'
 import { Menu, MenuItem } from './components/Menu'
+import { PanelResizer } from './components/PanelResizer'
 import { TagDialog } from './components/TagDialog'
 import { VideoTags } from './components/VideoTags'
 import { usePlayer } from './hooks/usePlayer'
@@ -101,6 +103,27 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
       void window.api.setSettings(patch)
     },
     [setSettings]
+  )
+
+  const panelSize = useCallback((key: PanelKey, value: number): number => {
+    const s = settingsRef.current
+    const available =
+      key === 'filter'
+        ? window.innerWidth - s.playlistWidth - MIN_STAGE_WIDTH
+        : key === 'playlist'
+          ? window.innerWidth - s.filterWidth - MIN_STAGE_WIDTH
+          : window.innerHeight - 36 - MIN_STAGE_HEIGHT
+    return clampPanelSize(key, value, available)
+  }, [])
+
+  const resizePanel = useCallback(
+    (key: PanelKey, value: number, commit: boolean) => {
+      const field = key === 'filter' ? 'filterWidth' : key === 'playlist' ? 'playlistWidth' : 'bookmarksHeight'
+      const size = panelSize(key, value)
+      if (commit) updateSettings({ [field]: size })
+      else setSettings({ ...settingsRef.current, [field]: size })
+    },
+    [panelSize, updateSettings, setSettings]
   )
 
   const saveCatalog = useCallback((next: FilterCatalog) => {
@@ -770,6 +793,13 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
   return (
     <div
       className={`app${showControls ? '' : ' idle'}${fullscreen ? ' fullscreen' : ''}`}
+      style={
+        {
+          '--filter-w': `${settings.filterWidth}px`,
+          '--playlist-w': `${settings.playlistWidth}px`,
+          '--bookmarks-h': `${settings.bookmarksHeight}px`
+        } as CSSProperties
+      }
       onMouseMove={pokeControls}
       onDragOver={(e) => {
         e.preventDefault()
@@ -792,6 +822,17 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
               catalog={catalog}
               onChange={saveCatalog}
               onToggleOpen={() => updateSettings({ filterOpen: !settingsRef.current.filterOpen })}
+              resizer={
+                <PanelResizer
+                  panel="filter"
+                  axis="x"
+                  grow={1}
+                  size={settings.filterWidth}
+                  label={t('resizePanel')}
+                  onResize={(v) => resizePanel('filter', v, false)}
+                  onCommit={(v) => resizePanel('filter', v, true)}
+                />
+              }
             />
           )}
 
@@ -913,6 +954,17 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
               }
               repeat={settings.repeat}
               shuffle={settings.shuffle}
+              resizer={
+                <PanelResizer
+                  panel="playlist"
+                  axis="x"
+                  grow={-1}
+                  size={settings.playlistWidth}
+                  label={t('resizePanel')}
+                  onResize={(v) => resizePanel('playlist', v, false)}
+                  onCommit={(v) => resizePanel('playlist', v, true)}
+                />
+              }
               onAddTag={(i) => {
                 const item = itemsRef.current[visibleIndexes[i]]
                 if (item) setTagTarget({ path: item.path, name: item.name })
@@ -945,6 +997,17 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
           <BookmarksPanel
             open={settings.bookmarksOpen}
             onToggleOpen={() => updateSettings({ bookmarksOpen: !settings.bookmarksOpen })}
+            resizer={
+              <PanelResizer
+                panel="bookmarks"
+                axis="y"
+                grow={-1}
+                size={settings.bookmarksHeight}
+                label={t('resizePanel')}
+                onResize={(v) => resizePanel('bookmarks', v, false)}
+                onCommit={(v) => resizePanel('bookmarks', v, true)}
+              />
+            }
           />
         )}
       </div>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { RepeatMode, ShuffleMode } from '@shared/types'
 import { useT } from '../lib/i18n'
 import { CloseIcon, FolderOpenIcon, PlusIcon, RepeatIcon, ShuffleIcon } from './Icons'
@@ -22,6 +22,7 @@ interface Props {
   open?: boolean
   onToggleOpen?: () => void
   onAddTag?: (index: number) => void
+  resizer?: ReactNode
   onPlay: (index: number) => void
   onRemove: (index: number) => void
   onDelete: (index: number) => void
@@ -44,6 +45,7 @@ export function PlaylistPanel({
   open = true,
   onToggleOpen,
   onAddTag,
+  resizer,
   onPlay,
   onRemove,
   onDelete,
@@ -178,6 +180,7 @@ export function PlaylistPanel({
           </MenuItem>
         </Menu>
       )}
+      {resizer}
     </aside>
   )
 }

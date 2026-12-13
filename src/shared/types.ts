@@ -105,6 +105,10 @@ export interface Settings {
   filterOpen: boolean
   /** 아래 책갈피 패널 내용 보이기. 닫아도 자리(높이)는 유지 */
   bookmarksOpen: boolean
+  /** 패널 크기(px). 끌어서 조절 */
+  filterWidth: number
+  playlistWidth: number
+  bookmarksHeight: number
   repeat: RepeatMode
   shuffle: ShuffleMode
   /** 다시 열 때 보던 위치부터 이어서 재생 */

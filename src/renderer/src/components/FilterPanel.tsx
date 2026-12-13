@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { FilterCatalog, FilterDef, FilterMatchMode, TagDef } from '@shared/types'
 import { findFilterByName, findTagByName, newId } from '@shared/filters'
 import { useT } from '../lib/i18n'
@@ -9,6 +9,7 @@ interface Props {
   catalog: FilterCatalog
   onChange: (next: FilterCatalog) => void
   onToggleOpen: () => void
+  resizer?: ReactNode
 }
 
 const MODES: { mode: FilterMatchMode; label: 'filterModeGrouped' | 'filterMatchAny' | 'filterMatchAll'; hint: 'filterModeGroupedHint' | 'filterMatchAnyHint' | 'filterMatchAllHint' }[] = [
@@ -18,7 +19,7 @@ const MODES: { mode: FilterMatchMode; label: 'filterModeGrouped' | 'filterMatchA
 ]
 
 /** 왼쪽 필터 패널. 줄 하나가 필터(분류)이고, 그 줄의 칩이 태그. 태그 칩을 눌러 재생목록을 거른다 */
-export function FilterPanel({ open, catalog, onChange, onToggleOpen }: Props) {
+export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: Props) {
   const t = useT()
   const [editing, setEditing] = useState(false)
   const [filterDraft, setFilterDraft] = useState('')
@@ -228,6 +229,7 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen }: Props) {
               </div>
             )}
           </div>
+          {resizer}
         </>
       ) : (
         <button className="slot-reopen vertical" onClick={onToggleOpen} title={t('filters')}>

@@ -184,13 +184,88 @@ await sleep(300)
 s = await state()
 check('전체 → 목록 복구', s.items.length === 3, s)
 
+// 필터가 많으면 필터 패널 안에서 스크롤
+await page.click('.filter-slot .panel-header .text-btn:has-text("편집")')
+for (let i = 1; i <= 14; i++) {
+  await page.fill('input[placeholder^="새 필터 이름"]', `분류${i}`)
+  await page.keyboard.press('Enter')
+  const row = page.locator(`.filter-row[data-filter="분류${i}"]`)
+  await row.locator('.tag-add-input').fill(`값${i}`)
+  await page.keyboard.press('Enter')
+}
+await page.click('.filter-slot .panel-header .text-btn:has-text("완료")')
+await sleep(300)
+const scroll1 = await page.evaluate(() => {
+  const b = document.querySelector('.filter-body')
+  const slot = document.querySelector('.filter-slot').getBoundingClientRect()
+  b.scrollTop = 0
+  const before = b.scrollTop
+  b.scrollTop = b.scrollHeight
+  const last = [...document.querySelectorAll('.filter-row')].at(-1).getBoundingClientRect()
+  return {
+    scrollable: b.scrollHeight > b.clientHeight + 50,
+    scrolled: b.scrollTop > before,
+    lastVisible: last.bottom <= slot.bottom + 1 && last.top >= slot.top,
+    rowH: document.querySelector('.filter-row').getBoundingClientRect().height
+  }
+})
+check('필터가 많으면 스크롤 가능, 끝까지 내리면 마지막 줄이 보임', scroll1.scrollable && scroll1.scrolled && scroll1.lastVisible && scroll1.rowH > 30, scroll1)
+
+// 패널 크기 조절
+const size = () =>
+  page.evaluate(() => ({
+    filter: document.querySelector('.filter-slot').getBoundingClientRect().width,
+    playlist: document.querySelector('.playlist-slot').getBoundingClientRect().width,
+    bookmarks: document.querySelector('.bookmarks-slot').getBoundingClientRect().height,
+    stage: document.querySelector('.stage').getBoundingClientRect().width
+  }))
+const dragHandle = async (sel, dx, dy) => {
+  const b = await page.locator(sel).boundingBox()
+  const x = b.x + b.width / 2
+  const y = b.y + b.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 })
+  await page.mouse.move(x + dx, y + dy, { steps: 4 })
+  await page.mouse.up()
+  await sleep(300)
+}
+const near = (a, b) => Math.abs(a - b) <= 2
+const sz0 = await size()
+await dragHandle('.panel-resizer-filter', 80, 0)
+const sz1 = await size()
+check('필터 창 너비 조절(+80)', near(sz1.filter, sz0.filter + 80) && sz1.stage < sz0.stage - 70, { sz0, sz1 })
+await dragHandle('.panel-resizer-playlist', -60, 0)
+const sz2 = await size()
+check('재생목록 너비 조절(+60)', near(sz2.playlist, sz1.playlist + 60), { sz1, sz2 })
+await dragHandle('.panel-resizer-bookmarks', 0, -50)
+const sz3 = await size()
+check('책갈피 높이 조절(+50)', near(sz3.bookmarks, sz2.bookmarks + 50), { sz2, sz3 })
+await dragHandle('.panel-resizer-filter', -1000, 0)
+const sz4 = await size()
+check('너무 줄여도 최소 너비 유지', near(sz4.filter, 160), sz4)
+await dragHandle('.panel-resizer-filter', 3000, 0)
+const sz5 = await size()
+check('너무 키워도 재생 화면 최소 너비 유지', sz5.stage >= 318 && sz5.filter <= 520, sz5)
+await page.locator('.panel-resizer-filter').dblclick()
+await sleep(300)
+check('더블클릭 → 기본 너비', near((await size()).filter, 240), await size())
+await dragHandle('.panel-resizer-filter', 40, 0)
+const sz6 = await size()
+
 // 다시 시작해도 필터/태그가 남는다
 await app.close()
 await launch()
 await page.waitForSelector('.playlist-item')
 await sleep(800)
 const rows2 = await page.evaluate(() => document.querySelectorAll('.filter-row .tag-chip').length)
-check('재시작 후 필터/태그 유지', rows2 === 5, rows2)
+check('재시작 후 필터/태그 유지', rows2 === 19, rows2)
+const szR = await size()
+check(
+  '재시작 후 패널 크기 유지',
+  near(szR.filter, sz6.filter) && near(szR.playlist, sz6.playlist) && near(szR.bookmarks, sz6.bookmarks),
+  { szR, sz6 }
+)
 await chip('한국').click()
 await sleep(300)
 s = await state()
