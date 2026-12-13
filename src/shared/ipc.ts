@@ -35,10 +35,19 @@ export const IPC = {
   takePendingFiles: 'app:take-pending-files',
   checkForUpdates: 'update:check',
   installUpdate: 'update:install',
+  minimizeWindow: 'window:minimize',
+  lockStatus: 'lock:status',
+  unlock: 'lock:unlock',
+  setPassword: 'lock:set-password',
+  clearPassword: 'lock:clear-password',
+  exportBackup: 'backup:export',
+  importBackup: 'backup:import',
+  openBackupFolder: 'backup:open-folder',
   // main → renderer
   onOpenFiles: 'event:open-files',
   onFullscreenChange: 'event:fullscreen-change',
-  onUpdateStatus: 'event:update-status'
+  onUpdateStatus: 'event:update-status',
+  onLockChange: 'event:lock-change'
 } as const
 
 export const MEDIA_SCHEME = 'vp-media'

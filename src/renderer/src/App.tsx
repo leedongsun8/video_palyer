@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Drag
 import { isSubtitlePath } from '@shared/formats'
 import { MIN_STAGE_HEIGHT, MIN_STAGE_WIDTH, clampPanelSize, type PanelKey } from '@shared/panelSize'
 import { EMPTY_CATALOG, groupTags, matchesFilters } from '@shared/filters'
-import type { FilterCatalog, RepeatMode, Settings, ShuffleMode, UpdateStatus } from '@shared/types'
+import type { FilterCatalog, LockStatus, RepeatMode, Settings, ShuffleMode, UpdateStatus } from '@shared/types'
 import { BookmarksPanel } from './components/BookmarksPanel'
 import { Controls, SPEEDS } from './components/Controls'
 import { DeleteDialog } from './components/DeleteDialog'
 import { FilterPanel } from './components/FilterPanel'
 import { HelpDialog } from './components/HelpDialog'
+import { LockScreen } from './components/LockScreen'
+import { PasswordDialog, type PasswordMode } from './components/PasswordDialog'
 import logo from '../../../build/icon.png'
 import { FolderOpenIcon } from './components/Icons'
 import { PlaylistPanel, type PlaylistItem } from './components/PlaylistPanel'
@@ -31,16 +33,35 @@ const RESUME_MARGIN = 10
 
 export default function App() {
   const [settings, setSettings] = useState<Settings | null>(null)
+  const [lock, setLock] = useState<LockStatus | null>(null)
+  /** 한 번이라도 풀렸으면 본체를 띄워 둔다. 이후 다시 잠기면 위에 잠금 화면만 덮는다 */
+  const [started, setStarted] = useState(false)
 
   useEffect(() => {
     void window.api.getSettings().then(setSettings)
+    void window.api.getLockStatus().then(setLock)
+    return window.api.onLockChange((locked) => setLock((prev) => ({ enabled: prev?.enabled ?? true, locked })))
   }, [])
 
-  if (!settings) return null
+  const unlocked = !!lock && !lock.locked
+  useEffect(() => {
+    if (unlocked) setStarted(true)
+  }, [unlocked])
+
+  if (!settings || !lock) return null
   const lang = settings.language ?? systemLanguage()
   return (
     <I18nProvider lang={lang}>
-      <PlayerApp settings={{ ...settings, language: lang }} setSettings={setSettings} />
+      {(started || unlocked) && (
+        <PlayerApp
+          settings={{ ...settings, language: lang }}
+          setSettings={setSettings}
+          locked={lock.locked}
+          lockEnabled={lock.enabled}
+          onLockEnabledChange={(enabled) => setLock((prev) => (prev ? { ...prev, enabled } : prev))}
+        />
+      )}
+      {lock.locked && <LockScreen onUnlocked={() => setLock({ ...lock, locked: false })} />}
     </I18nProvider>
   )
 }
@@ -48,6 +69,9 @@ export default function App() {
 interface PlayerAppProps {
   settings: Settings
   setSettings: (s: Settings) => void
+  locked: boolean
+  lockEnabled: boolean
+  onLockEnabledChange: (enabled: boolean) => void
 }
 
 let nextId = 0
@@ -56,7 +80,7 @@ let nextId = 0
 const samePath = (a: string, b: string): boolean =>
   a === b || (a.includes('\\') && a.toLowerCase() === b.toLowerCase())
 
-function PlayerApp({ settings, setSettings }: PlayerAppProps) {
+function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledChange }: PlayerAppProps) {
   const t = useT()
   const videoRef = useRef<HTMLVideoElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
@@ -66,6 +90,7 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
   const [controlsVisible, setControlsVisible] = useState(true)
   const [menuOpen, setMenuOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
+  const [passwordMode, setPasswordMode] = useState<PasswordMode | null>(null)
   const [dragOver, setDragOver] = useState(false)
   const [osd, setOsd] = useState<string | null>(null)
   const [resumeToast, setResumeToast] = useState<number | null>(null)
@@ -148,6 +173,34 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
     const saved = await window.api.setVideoTags(path, next)
     setTagsByPath((prev) => ({ ...prev, [path]: saved }))
   }, [])
+
+  const exportBackup = async (): Promise<void> => {
+    const r = await window.api.exportBackup()
+    if (r.ok) showOsd(t('backupSaved'))
+    else if (!r.canceled) showOsd(t('backupFailed', { message: r.message ?? '' }))
+  }
+
+  const importBackup = async (): Promise<void> => {
+    if (!window.confirm(t('backupImportConfirm'))) return
+    const r = await window.api.importBackup()
+    if (!r.ok) {
+      if (!r.canceled) showOsd(r.message === 'invalid' ? t('backupInvalid') : t('backupFailed', { message: r.message ?? '' }))
+      return
+    }
+    const paths = itemsRef.current.map((i) => i.path)
+    const synced = await window.api.syncTagsForPaths(paths)
+    catalogRef.current = synced.catalog
+    setCatalog(synced.catalog)
+    tagsByPathRef.current = synced.tagsByPath
+    setTagsByPath(synced.tagsByPath)
+    showOsd(t('backupLoaded', { filters: r.filters ?? 0, videos: r.videos ?? 0 }))
+  }
+
+  const onPasswordDone = (mode: PasswordMode): void => {
+    setPasswordMode(null)
+    onLockEnabledChange(mode !== 'clear')
+    showOsd(mode === 'clear' ? t('passwordRemoved') : t('passwordSaved'))
+  }
 
   const itemMatchesFilter = useCallback((path: string) => {
     const cat = catalogRef.current
@@ -590,16 +643,16 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
 
   // ---------- 키보드 ----------
   const keyHandler = (e: KeyboardEvent): void => {
+    if (locked || passwordMode) return
     if (tagTargetRef.current) return
     if (deleteTargetRef.current) {
       // 확인 창이 떠 있는 동안 다른 단축키는 막는다(Enter가 전체화면으로 가지 않게)
       e.preventDefault()
       if (e.key === 'Enter') void confirmDelete()
-      else if (e.key === 'Escape') setDeleteTarget(null)
       return
     }
     if (helpOpen) {
-      if (e.key === 'Escape' || e.key === 'F1') {
+      if (e.key === 'F1') {
         e.preventDefault()
         setHelpOpen(false)
       }
@@ -647,10 +700,6 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
       case 'F':
       case 'Enter':
         toggleFullscreen()
-        break
-      case 'Escape':
-        if (fullscreen) void window.api.setFullscreen(false)
-        else handled = false
         break
       case '[':
       case ']': {
@@ -728,6 +777,35 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  // ESC: 어떤 창이 떠 있어도(전체화면 포함) 재생을 멈추고 창을 최소화한다
+  const minimizeRef = useRef(() => {})
+  minimizeRef.current = () => {
+    if (!player.paused) player.togglePlay()
+    void window.api.minimizeWindow()
+  }
+  useEffect(() => {
+    const onEsc = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      if (!e.repeat) minimizeRef.current()
+    }
+    window.addEventListener('keydown', onEsc, true)
+    return () => window.removeEventListener('keydown', onEsc, true)
+  }, [])
+
+  // 잠기면(최소화 등) 재생을 멈춘다
+  useEffect(() => {
+    if (!locked) return
+    setTagTarget(null)
+    setDeleteTarget(null)
+    setHelpOpen(false)
+    setPasswordMode(null)
+    setStageMenu(null)
+    if (!player.paused) player.togglePlay()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locked])
 
   // ---------- 화면 확대 / 끌기 ----------
   const zoom = useVideoZoom(stageRef, videoRef, !!player.info?.videoCodec, player.info?.path)
@@ -937,6 +1015,11 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
               onOpenSubtitleFile={() => void openSubtitleFile()}
               onSettings={updateSettings}
               onShowHelp={() => setHelpOpen(true)}
+              lockEnabled={lockEnabled}
+              onPassword={setPasswordMode}
+              onExportBackup={() => void exportBackup()}
+              onImportBackup={() => void importBackup()}
+              onOpenBackupFolder={() => void window.api.openBackupFolder()}
               onCheckUpdates={() => void window.api.checkForUpdates().then(setUpdateStatus)}
               onInstallUpdate={() => void window.api.installUpdate()}
               onMenuOpenChange={setMenuOpen}
@@ -1045,6 +1128,9 @@ function PlayerApp({ settings, setSettings }: PlayerAppProps) {
         />
       )}
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+      {passwordMode && (
+        <PasswordDialog mode={passwordMode} onClose={() => setPasswordMode(null)} onDone={onPasswordDone} />
+      )}
       {deleteTarget && (
         <DeleteDialog
           name={deleteTarget.name}

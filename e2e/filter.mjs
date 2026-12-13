@@ -1,6 +1,6 @@
 // 필터 / 태그 / 5영역 레이아웃
 import { _electron as electron } from 'playwright'
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FILES, makeMedia } from './make-media.mjs'
@@ -10,7 +10,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const userData = mkdtempSync(join(tmpdir(), 'sage-filter-e2e-'))
 const folder = mkdtempSync(join(tmpdir(), 'sage-filter-media-'))
 const NAMES = ['가.mp4', '나.mp4', '다.mp4']
-for (const n of NAMES) copyFileSync(FILES.mp4, join(folder, n))
+for (const n of NAMES) {
+  copyFileSync(FILES.mp4, join(folder, n))
+  // 내용이 완전히 같으면 같은 영상으로 보므로 서로 다르게 만든다
+  appendFileSync(join(folder, n), n)
+}
 
 const results = []
 const check = (name, ok, detail) => {
@@ -124,19 +128,20 @@ check('팝업에 등록된 필터/태그가 모두 나옴', dialogGroups.length 
 await page.locator('.tag-check', { hasText: '일본' }).locator('input').check()
 await page.locator('.tag-check', { hasText: '숙녀' }).locator('input').check()
 await sleep(400)
-await page.keyboard.press('Escape')
+await page.keyboard.press('Enter')
 await sleep(200)
-check('Esc로 팝업 닫힘', (await page.locator('.tag-dialog').count()) === 0, null)
+check('Enter로 팝업 닫힘', (await page.locator('.tag-dialog').count()) === 0, null)
 
-const sidecar = join(folder, `${playing}.sage-tags.json`)
-const sidecarJson = existsSync(sidecar) ? JSON.parse(readFileSync(sidecar, 'utf8')) : null
+const storedTags = () => {
+  const f = join(userData, 'video-tags.json')
+  return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {}
+}
 check(
-  '사이드카에 필터명+태그명 저장',
-  sidecarJson?.version === 2 &&
-    JSON.stringify(sidecarJson.tags) ===
-      JSON.stringify([{ filter: '국적', name: '일본' }, { filter: '나이', name: '숙녀' }]),
-  sidecarJson
+  '앱 데이터에 영상 지문별로 태그 저장',
+  Object.values(storedTags()).some((ids) => ids.length === 2),
+  storedTags()
 )
+check('영상 옆에 json 파일을 만들지 않음', !existsSync(join(folder, `${playing}.sage-tags.json`)), null)
 
 // 재생목록 오른쪽 클릭 → 태그 추가
 await page.locator('.playlist-item', { hasText: '나.mp4' }).click({ button: 'right' })
@@ -146,11 +151,11 @@ await page.locator('.tag-check', { hasText: '한국' }).locator('input').check()
 await sleep(400)
 await page.click('.tag-dialog .dialog-actions .text-btn')
 await sleep(200)
-const sidecar2 = join(folder, '나.mp4.sage-tags.json')
+await sleep(700)
 check(
-  '재생목록 메뉴로 태그 → 사이드카',
-  existsSync(sidecar2) && readFileSync(sidecar2, 'utf8').includes('한국'),
-  null
+  '재생목록 메뉴로 태그 → 앱 데이터에 저장',
+  Object.keys(storedTags()).length === 2 && !existsSync(join(folder, '나.mp4.sage-tags.json')),
+  storedTags()
 )
 
 // 필터 걸기. 일본 → 재생 중인 영상만
