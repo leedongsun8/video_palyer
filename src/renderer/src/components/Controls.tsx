@@ -29,6 +29,7 @@ import {
   VolumeIcon
 } from './Icons'
 import { Menu, MenuDivider, MenuItem } from './Menu'
+import type { PasswordMode } from './PasswordDialog'
 import { SeekBar } from './SeekBar'
 
 export const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 3]
@@ -59,6 +60,11 @@ interface Props {
   onOpenSubtitleFile: () => void
   onSettings: (patch: Partial<Settings>) => void
   onShowHelp: () => void
+  lockEnabled: boolean
+  onPassword: (mode: PasswordMode) => void
+  onExportBackup: () => void
+  onImportBackup: () => void
+  onOpenBackupFolder: () => void
   onCheckUpdates: () => void
   onInstallUpdate: () => void
   onMenuOpenChange: (open: boolean) => void
@@ -379,6 +385,53 @@ export function Controls(props: Props) {
                   </div>
                 </div>
                 {channel === 'beta' && <div className="menu-note">{t('channelBetaHint')}</div>}
+                <MenuDivider />
+                {props.lockEnabled ? (
+                  <>
+                    <MenuItem
+                      onClick={() => {
+                        close()
+                        props.onPassword('change')
+                      }}
+                    >
+                      {t('passwordChange')}
+                    </MenuItem>
+                    <MenuItem
+                      onClick={() => {
+                        close()
+                        props.onPassword('clear')
+                      }}
+                    >
+                      {t('passwordClear')}
+                    </MenuItem>
+                  </>
+                ) : (
+                  <MenuItem
+                    onClick={() => {
+                      close()
+                      props.onPassword('set')
+                    }}
+                  >
+                    {t('passwordSet')}
+                  </MenuItem>
+                )}
+                <MenuItem
+                  onClick={() => {
+                    close()
+                    props.onExportBackup()
+                  }}
+                >
+                  {t('backupExport')}
+                </MenuItem>
+                <MenuItem
+                  onClick={() => {
+                    close()
+                    props.onImportBackup()
+                  }}
+                >
+                  {t('backupImport')}
+                </MenuItem>
+                <MenuItem onClick={props.onOpenBackupFolder}>{t('backupFolder')}</MenuItem>
                 <MenuDivider />
                 <MenuItem
                   onClick={() => {

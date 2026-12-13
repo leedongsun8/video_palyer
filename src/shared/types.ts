@@ -129,3 +129,16 @@ export type UpdateStatus =
   | { state: 'downloaded'; version: string }
   | { state: 'error'; message: string }
   | { state: 'disabled' }
+
+export interface LockStatus {
+  /** 비밀번호를 설정해 두었는지 */
+  enabled: boolean
+  /** 지금 잠겨 있는지 */
+  locked: boolean
+}
+
+export type PasswordResult = { ok: true } | { ok: false; reason: 'wrong' | 'short' }
+
+export type BackupResult =
+  | { ok: true; path?: string; filters?: number; videos?: number }
+  | { ok: false; message?: string; canceled?: boolean }

@@ -10,7 +10,7 @@ const SHORTCUTS: [string, TKey][] = [
   ['↑ / ↓', 'kVolume'],
   ['M', 'kMute'],
   ['F / Enter', 'kFullscreen'],
-  ['Esc', 'kExitFullscreen'],
+  ['Esc', 'kMinimize'],
   ['[ / ]', 'kSpeed'],
   ['Backspace', 'kSpeedReset'],
   ['PageUp / PageDown', 'kPrevNext'],

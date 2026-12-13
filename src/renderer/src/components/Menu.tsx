@@ -9,7 +9,7 @@ interface MenuProps {
   style?: CSSProperties
 }
 
-/** 컨트롤 버튼 위로 뜨는 팝업 메뉴. 바깥을 누르거나 Esc를 누르면 닫힌다. */
+/** 컨트롤 버튼 위로 뜨는 팝업 메뉴. 바깥을 누르면 닫힌다. */
 export function Menu({ title, onClose, children, align = 'right', style }: MenuProps) {
   const ref = useRef<HTMLDivElement>(null)
 
@@ -17,19 +17,11 @@ export function Menu({ title, onClose, children, align = 'right', style }: MenuP
     const onDown = (e: MouseEvent): void => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose()
     }
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        e.stopPropagation()
-        onClose()
-      }
-    }
     // 메뉴를 연 클릭이 바로 닫지 않도록 다음 틱에 등록
     const id = setTimeout(() => document.addEventListener('mousedown', onDown))
-    window.addEventListener('keydown', onKey, true)
     return () => {
       clearTimeout(id)
       document.removeEventListener('mousedown', onDown)
-      window.removeEventListener('keydown', onKey, true)
     }
   }, [onClose])
 

@@ -138,10 +138,10 @@ await page.waitForSelector('.delete-dialog')
 s = await state()
 check('Delete → 파일 이름과 자막 개수가 있는 확인 창', !!s.dialog?.includes('다.mp4') && !!s.dialog?.includes('자막 1개'), s.dialog)
 await demoPause()
-await page.keyboard.press('Escape')
+await page.click('.delete-dialog .text-btn')
 await sleep(300)
 s = await state()
-check('Esc → 취소, 파일 그대로', !s.dialog && existsSync(join(folder, '다.mp4')) && s.title === '다.mp4', s)
+check('취소 → 취소, 파일 그대로', !s.dialog && existsSync(join(folder, '다.mp4')) && s.title === '다.mp4', s)
 
 // 7. Delete → Enter: 휴지통으로, 자막도 함께, 다음 영상 재생
 const countBefore = (await state()).items.length

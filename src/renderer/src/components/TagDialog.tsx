@@ -16,7 +16,7 @@ export function TagDialog({ name, catalog, selectedIds, onToggle, onClose }: Pro
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' || e.key === 'Enter') {
+      if (e.key === 'Enter') {
         e.preventDefault()
         e.stopPropagation()
         onClose()
@@ -60,7 +60,7 @@ export function TagDialog({ name, catalog, selectedIds, onToggle, onClose }: Pro
         )}
         <div className="dialog-actions">
           <button className="text-btn primary" onClick={onClose} autoFocus>
-            {t('close')} <kbd>Esc</kbd>
+            {t('close')} <kbd>Enter</kbd>
           </button>
         </div>
       </div>

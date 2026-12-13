@@ -80,7 +80,26 @@ let resume: JsonFile<Record<string, ResumeEntry>>
 let seen: JsonFile<Record<string, number>>
 let playlist: JsonFile<SavedPlaylist>
 let catalog: JsonFile<FilterCatalog>
+/** 예전 방식: 영상 경로 → 태그 id. 새 방식으로 옮긴 뒤 비워 간다 */
 let videoTags: JsonFile<VideoTagMap>
+/** 영상 지문 → 태그 id. 파일을 옮기거나 이름을 바꿔도 태그가 따라간다 */
+let tagsByFingerprint: JsonFile<Record<string, string[]>>
+/** 경로 → 지문 계산 결과. 크기·수정 시각이 같으면 다시 읽지 않는다 */
+let fingerprints: JsonFile<Record<string, FingerprintEntry>>
+let lock: JsonFile<LockData>
+
+export interface FingerprintEntry {
+  fp: string
+  size: number
+  mtime: number
+}
+
+export interface LockData {
+  salt?: string
+  hash?: string
+}
+
+const MAX_FINGERPRINT_ENTRIES = 100000
 
 const FILES = ['settings.json', 'resume.json']
 /** 앱 이름이 "Video Player"였던 0.1.x 버전의 데이터 폴더 */
@@ -113,6 +132,9 @@ export function initStore(): void {
   playlist = new JsonFile<SavedPlaylist>('playlist.json', { paths: [], current: -1 })
   catalog = new JsonFile<FilterCatalog>('filter-catalog.json', EMPTY_CATALOG)
   videoTags = new JsonFile<VideoTagMap>('video-tag-ids.json', {})
+  tagsByFingerprint = new JsonFile<Record<string, string[]>>('video-tags.json', {})
+  fingerprints = new JsonFile<Record<string, FingerprintEntry>>('fingerprints.json', {})
+  lock = new JsonFile<LockData>('lock.json', {})
 }
 
 export function getSettings(): Settings {
@@ -219,11 +241,52 @@ export function clearVideoTags(path: string): void {
 }
 
 export function flushStoreSync(): void {
-  for (const file of [settings, resume, seen, playlist, catalog, videoTags]) {
+  for (const file of [settings, resume, seen, playlist, catalog, videoTags, tagsByFingerprint, fingerprints, lock]) {
     try {
       file.flushSync()
     } catch {
       /* 하나를 못 써도 나머지는 저장한다 */
     }
   }
+}
+
+export function getTagsByFingerprint(fp: string): string[] | undefined {
+  return tagsByFingerprint.get()[fp]
+}
+
+export function getAllTagsByFingerprint(): Record<string, string[]> {
+  return tagsByFingerprint.get()
+}
+
+export function setTagsByFingerprint(fp: string, tagIds: string[]): void {
+  const all = { ...tagsByFingerprint.get() }
+  if (tagIds.length === 0) delete all[fp]
+  else all[fp] = [...new Set(tagIds)]
+  tagsByFingerprint.set(all)
+}
+
+export function replaceTagsByFingerprint(next: Record<string, string[]>): void {
+  tagsByFingerprint.set(next)
+}
+
+export function getCachedFingerprint(path: string): FingerprintEntry | undefined {
+  return fingerprints.get()[key(path)]
+}
+
+export function setCachedFingerprints(entries: Record<string, FingerprintEntry>): void {
+  const all = { ...fingerprints.get() }
+  for (const [path, entry] of Object.entries(entries)) all[key(path)] = entry
+  const keys = Object.keys(all)
+  if (keys.length > MAX_FINGERPRINT_ENTRIES) {
+    for (const k of keys.slice(0, keys.length - MAX_FINGERPRINT_ENTRIES)) delete all[k]
+  }
+  fingerprints.set(all)
+}
+
+export function getLockData(): LockData {
+  return lock.get()
+}
+
+export function setLockData(next: LockData): void {
+  lock.set(next)
 }

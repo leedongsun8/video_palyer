@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
 import { IPC } from '@shared/ipc'
 import { isMediaPath, MEDIA_EXTENSIONS, SUBTITLE_EXTENSIONS } from '@shared/formats'
-import type { FilterCatalog, SavedPlaylist, Settings } from '@shared/types'
+import type { FilterCatalog, LockStatus, PasswordResult, SavedPlaylist, Settings } from '@shared/types'
 import { getMediaInfo, handleMediaProtocol, killActiveStream, registerMediaScheme } from './media'
 import { getThumbnail } from './thumbnails'
 import { extractEmbeddedSubtitle, findExternalSubtitles, readSubtitleBytes } from './subtitles'
@@ -16,7 +16,6 @@ import {
   getPlaylist,
   getSeen,
   getSettings,
-  getVideoTags,
   initStore,
   markSeen,
   savePlaylist,
@@ -24,7 +23,9 @@ import {
   setResume,
   setSettings
 } from './store'
-import { assignVideoTags, syncTagsForPaths } from './tags'
+import { assignVideoTags, getTagsForPath, syncTagsForPaths } from './tags'
+import { exportBackup, importBackup, openBackupFolder, runAutoBackup } from './backup'
+import { isLockEnabled, MIN_PASSWORD_LENGTH, removePassword, savePassword, verifyPassword } from './lock'
 import { expandPaths } from './expandPaths'
 import { trashMedia } from './trash'
 import { applyUpdateChannel, checkForUpdates, initUpdater, installUpdate } from './updater'
@@ -41,6 +42,21 @@ if (!app.requestSingleInstanceLock()) {
   let mainWindow: BrowserWindow | null = null
   // 화면이 준비되기 전에 들어온 파일(더블클릭으로 실행 등). 화면이 준비되면 가져간다.
   let pendingFiles = filesFromArgv(process.argv)
+  /** 비밀번호를 설정했으면 실행 직후와 최소화한 뒤에는 잠긴다 */
+  let locked = false
+  /** 화면이 한 번이라도 대기 중인 파일을 가져갔는지(이후에는 풀릴 때 이벤트로 전달) */
+  let rendererLoaded = false
+
+  const lockStatus = (): LockStatus => ({ enabled: isLockEnabled(), locked })
+  const setLocked = (value: boolean): void => {
+    if (locked === value) return
+    locked = value
+    mainWindow?.webContents.send(IPC.onLockChange, locked)
+  }
+  const lockNow = (): void => {
+    if (isLockEnabled()) setLocked(true)
+  }
+  const wrongPasswordDelay = (): Promise<void> => new Promise((r) => setTimeout(r, 700))
 
   app.on('second-instance', (_e, argv) => {
     const files = filesFromArgv(argv)
@@ -50,13 +66,17 @@ if (!app.requestSingleInstanceLock()) {
     }
     if (mainWindow.isMinimized()) mainWindow.restore()
     mainWindow.focus()
-    if (files.length) mainWindow.webContents.send(IPC.onOpenFiles, files)
+    // 잠겨 있는 동안 온 파일은 풀린 뒤에 연다
+    if (files.length && locked) pendingFiles.push(...files)
+    else if (files.length) mainWindow.webContents.send(IPC.onOpenFiles, files)
   })
 
   app.whenReady().then(() => {
     nativeTheme.themeSource = 'dark'
     Menu.setApplicationMenu(null)
     initStore()
+    locked = isLockEnabled()
+    void runAutoBackup()
     handleMediaProtocol()
     registerIpc()
     mainWindow = createWindow()
@@ -93,6 +113,7 @@ if (!app.requestSingleInstanceLock()) {
     })
 
     win.once('ready-to-show', () => win.show())
+    win.on('minimize', lockNow)
     win.on('enter-full-screen', () => win.webContents.send(IPC.onFullscreenChange, true))
     win.on('leave-full-screen', () => win.webContents.send(IPC.onFullscreenChange, false))
 
@@ -167,7 +188,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle(IPC.getFilterCatalog, () => getFilterCatalog())
     ipcMain.handle(IPC.setFilterCatalog, (_e, next: FilterCatalog) => setFilterCatalog(next))
     ipcMain.handle(IPC.syncTagsForPaths, (_e, paths: string[]) => syncTagsForPaths(paths))
-    ipcMain.handle(IPC.getVideoTags, (_e, path: string) => getVideoTags(path))
+    ipcMain.handle(IPC.getVideoTags, (_e, path: string) => getTagsForPath(path))
     ipcMain.handle(IPC.setVideoTags, (_e, path: string, tagIds: string[]) => assignVideoTags(path, tagIds))
     ipcMain.handle(IPC.getSeen, (_e, paths: string[]) => getSeen(paths))
     ipcMain.handle(IPC.markSeen, (_e, path: string) => markSeen(path))
@@ -187,12 +208,53 @@ if (!app.requestSingleInstanceLock()) {
     })
     ipcMain.handle(IPC.getVersion, () => app.getVersion())
     ipcMain.handle(IPC.takePendingFiles, () => {
+      rendererLoaded = true
       const files = pendingFiles
       pendingFiles = []
       return files
     })
     ipcMain.handle(IPC.checkForUpdates, () => checkForUpdates())
     ipcMain.handle(IPC.installUpdate, () => installUpdate())
+
+    ipcMain.handle(IPC.minimizeWindow, () => {
+      lockNow()
+      win().minimize()
+    })
+    ipcMain.handle(IPC.lockStatus, () => lockStatus())
+    ipcMain.handle(IPC.unlock, async (_e, password: string) => {
+      if (!locked) return true
+      if (verifyPassword(password)) {
+        setLocked(false)
+        if (rendererLoaded && pendingFiles.length) {
+          mainWindow?.webContents.send(IPC.onOpenFiles, pendingFiles)
+          pendingFiles = []
+        }
+        return true
+      }
+      await wrongPasswordDelay()
+      return false
+    })
+    ipcMain.handle(IPC.setPassword, async (_e, password: string, current?: string): Promise<PasswordResult> => {
+      if (isLockEnabled() && !verifyPassword(current ?? '')) {
+        await wrongPasswordDelay()
+        return { ok: false, reason: 'wrong' }
+      }
+      if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) return { ok: false, reason: 'short' }
+      savePassword(password)
+      return { ok: true }
+    })
+    ipcMain.handle(IPC.clearPassword, async (_e, current: string): Promise<PasswordResult> => {
+      if (!verifyPassword(current)) {
+        await wrongPasswordDelay()
+        return { ok: false, reason: 'wrong' }
+      }
+      removePassword()
+      return { ok: true }
+    })
+
+    ipcMain.handle(IPC.exportBackup, () => exportBackup(win()))
+    ipcMain.handle(IPC.importBackup, () => importBackup(win()))
+    ipcMain.handle(IPC.openBackupFolder, () => openBackupFolder())
   }
 }
 

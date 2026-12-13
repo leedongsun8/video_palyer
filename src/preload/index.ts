@@ -1,7 +1,10 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { IPC } from '@shared/ipc'
 import type {
+  BackupResult,
   FilterCatalog,
+  LockStatus,
+  PasswordResult,
   MediaInfo,
   ResumeEntry,
   SavedPlaylist,
@@ -74,9 +77,21 @@ const api = {
   checkForUpdates: (): Promise<UpdateStatus> => ipcRenderer.invoke(IPC.checkForUpdates),
   installUpdate: (): Promise<void> => ipcRenderer.invoke(IPC.installUpdate),
 
+  minimizeWindow: (): Promise<void> => ipcRenderer.invoke(IPC.minimizeWindow),
+  getLockStatus: (): Promise<LockStatus> => ipcRenderer.invoke(IPC.lockStatus),
+  unlock: (password: string): Promise<boolean> => ipcRenderer.invoke(IPC.unlock, password),
+  setPassword: (password: string, current?: string): Promise<PasswordResult> =>
+    ipcRenderer.invoke(IPC.setPassword, password, current),
+  clearPassword: (current: string): Promise<PasswordResult> => ipcRenderer.invoke(IPC.clearPassword, current),
+
+  exportBackup: (): Promise<BackupResult> => ipcRenderer.invoke(IPC.exportBackup),
+  importBackup: (): Promise<BackupResult> => ipcRenderer.invoke(IPC.importBackup),
+  openBackupFolder: (): Promise<void> => ipcRenderer.invoke(IPC.openBackupFolder),
+
   onOpenFiles: (cb: (paths: string[]) => void) => subscribe(IPC.onOpenFiles, cb),
   onFullscreenChange: (cb: (value: boolean) => void) => subscribe(IPC.onFullscreenChange, cb),
-  onUpdateStatus: (cb: (status: UpdateStatus) => void) => subscribe(IPC.onUpdateStatus, cb)
+  onUpdateStatus: (cb: (status: UpdateStatus) => void) => subscribe(IPC.onUpdateStatus, cb),
+  onLockChange: (cb: (locked: boolean) => void) => subscribe(IPC.onLockChange, cb)
 }
 
 export type PlayerApi = typeof api

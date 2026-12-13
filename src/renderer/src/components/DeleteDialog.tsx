@@ -7,7 +7,7 @@ interface Props {
   onCancel: () => void
 }
 
-/** 파일을 휴지통으로 보내기 전 확인. Enter는 확인, Esc는 취소(App의 키 처리에서) */
+/** 파일을 휴지통으로 보내기 전 확인. Enter는 확인(App의 키 처리에서) */
 export function DeleteDialog({ name, subtitleCount, onConfirm, onCancel }: Props) {
   const t = useT()
   return (
@@ -18,7 +18,7 @@ export function DeleteDialog({ name, subtitleCount, onConfirm, onCancel }: Props
         {subtitleCount > 0 && <p className="delete-note">{t('deleteWithSubs', { count: subtitleCount })}</p>}
         <div className="dialog-actions">
           <button className="text-btn" onClick={onCancel}>
-            {t('cancel')} <kbd>Esc</kbd>
+            {t('cancel')}
           </button>
           <button className="danger-btn" onClick={onConfirm} autoFocus>
             {t('deleteConfirm')} <kbd>Enter</kbd>
