@@ -106,3 +106,28 @@ export function resolveTagRefs(
   }
   return { catalog: filters === catalog.filters ? catalog : { ...catalog, filters }, tagIds: ids }
 }
+
+/**
+ * 태그를 다른 자리로 옮긴다. beforeTagId 앞에 끼우고, null이면 그 필터의 맨 끝.
+ * 필터 사이로 옮겨도 태그 id가 그대로라서 영상에 붙은 태그는 유지된다.
+ * 순서가 달라지지 않으면 같은 배열을 돌려준다.
+ */
+export function moveTag(
+  filters: readonly FilterDef[],
+  tagId: string,
+  toFilterId: string,
+  beforeTagId: string | null
+): readonly FilterDef[] {
+  const tag = filters.flatMap((f) => f.tags).find((t) => t.id === tagId)
+  if (!tag || beforeTagId === tagId || !filters.some((f) => f.id === toFilterId)) return filters
+  const next = filters.map((f) => {
+    const tags = f.tags.filter((t) => t.id !== tagId)
+    if (f.id !== toFilterId) return { ...f, tags }
+    const at = beforeTagId ? tags.findIndex((t) => t.id === beforeTagId) : -1
+    if (at < 0) tags.push(tag)
+    else tags.splice(at, 0, tag)
+    return { ...f, tags }
+  })
+  const key = (fs: readonly FilterDef[]): string => fs.map((f) => `${f.id}:${f.tags.map((t) => t.id).join(',')}`).join('|')
+  return key(next) === key(filters) ? filters : next
+}

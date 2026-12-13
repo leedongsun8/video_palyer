@@ -911,7 +911,7 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 1px 4px 1px 8px;
+  padding: 1px 4px 1px 3px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--panel-2);
@@ -1441,4 +1441,39 @@ body.resizing-y * {
   margin-top: 10px;
   font-size: 12.5px;
   color: var(--text-dim);
+}
+
+/* ---------- 태그 칩 끌어서 순서 바꾸기 ---------- */
+.tag-chip[draggable='true'],
+.tag-edit-chip[draggable='true'] {
+  cursor: grab;
+}
+
+.tag-chip.dragging,
+.tag-edit-chip.dragging {
+  opacity: 0.4;
+}
+
+.tag-chip.drop-before,
+.tag-edit-chip.drop-before {
+  box-shadow: -3px 0 0 0 var(--accent);
+}
+
+.tag-chip.drop-after,
+.tag-edit-chip.drop-after {
+  box-shadow: 3px 0 0 0 var(--accent);
+}
+
+.filter-row-tags.drop-end {
+  outline: 1px dashed var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.tag-grip {
+  padding: 0 3px 0 5px;
+  font-size: 10px;
+  letter-spacing: -2px;
+  color: var(--text-dim);
+  user-select: none;
 }

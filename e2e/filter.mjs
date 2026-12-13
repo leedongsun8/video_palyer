@@ -109,6 +109,42 @@ check(
   rows
 )
 
+// 태그 칩을 끌어서 순서 바꾸기
+const chipNames = (filter) =>
+  page.evaluate(
+    (f) => [...document.querySelectorAll(`.filter-row[data-filter="${f}"] .tag-chip`)].map((e) => e.textContent),
+    filter
+  )
+const chipBox = (filter, name) =>
+  page.locator(`.filter-row[data-filter="${filter}"] .tag-chip`, { hasText: name })
+await chipBox('국적', '서양').dragTo(chipBox('국적', '일본'), { targetPosition: { x: 3, y: 5 } })
+await sleep(500)
+let order = await chipNames('국적')
+check('태그를 끌어서 맨 앞으로', JSON.stringify(order) === JSON.stringify(['서양', '일본', '한국']), order)
+await chipBox('국적', '서양').dragTo(chipBox('국적', '한국'), { targetPosition: { x: 40, y: 5 } })
+await sleep(500)
+order = await chipNames('국적')
+check('태그를 끌어서 맨 뒤로(오른쪽 절반에 놓기)', JSON.stringify(order) === JSON.stringify(['일본', '한국', '서양']), order)
+await chipBox('나이', '숙녀').dragTo(chipBox('국적', '한국'), { targetPosition: { x: 3, y: 5 } })
+await sleep(500)
+check(
+  '다른 필터 줄로도 옮길 수 있음',
+  JSON.stringify(await chipNames('국적')) === JSON.stringify(['일본', '숙녀', '한국', '서양']) &&
+    JSON.stringify(await chipNames('나이')) === JSON.stringify(['로리']),
+  [await chipNames('국적'), await chipNames('나이')]
+)
+await chipBox('국적', '숙녀').dragTo(chipBox('나이', '로리'), { targetPosition: { x: 40, y: 5 } })
+await sleep(500)
+check('원래 줄로 되돌림', JSON.stringify(await chipNames('나이')) === JSON.stringify(['로리', '숙녀']), await chipNames('나이'))
+await page.reload()
+await page.waitForSelector('.filter-slot')
+await sleep(500)
+order = await chipNames('국적')
+check('바꾼 순서가 저장됨', JSON.stringify(order) === JSON.stringify(['일본', '한국', '서양']), order)
+await openFolder()
+await page.waitForSelector('.playlist-item')
+await sleep(1200)
+
 s = await state()
 const playing = s.title
 check('영상 재생 중', !!playing && NAMES.includes(playing), s)
@@ -158,6 +194,17 @@ check(
   storedTags()
 )
 
+// 재생 화면을 한 번 클릭하면 태그가 5초 동안 다시 보임(재생 상태는 그대로)
+await page.waitForFunction(() => !document.querySelector('.video-tags'), null, { timeout: 8000 })
+const pausedBefore = await page.evaluate(() => document.querySelector('video').paused)
+await page.mouse.click(stageBox.x + stageBox.width / 2, stageBox.y + stageBox.height / 2 - 60)
+await sleep(300)
+const tagsShown = await page.evaluate(() => [...document.querySelectorAll('.video-tags .tag-chip')].map((e) => e.textContent))
+check('화면 클릭 → 영상의 태그가 보임', tagsShown.includes('일본') && tagsShown.includes('숙녀'), tagsShown)
+check('클릭해도 재생/일시정지는 그대로', (await page.evaluate(() => document.querySelector('video').paused)) === pausedBefore, null)
+await page.waitForFunction(() => !document.querySelector('.video-tags'), null, { timeout: 8000 })
+check('5초 뒤 태그가 사라짐', true, null)
+
 // 필터 걸기. 일본 → 재생 중인 영상만
 const chip = (name) => page.locator('.filter-row .tag-chip', { hasText: name })
 await chip('일본').click()
@@ -191,6 +238,17 @@ check('전체 → 목록 복구', s.items.length === 3, s)
 
 // 필터가 많으면 필터 패널 안에서 스크롤
 await page.click('.filter-slot .panel-header .text-btn:has-text("편집")')
+const editNames = () =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('.filter-row[data-filter="국적"] .tag-edit-input')].map((e) => e.value)
+  )
+await page
+  .locator('.filter-row[data-filter="국적"] .tag-edit-chip', { hasText: '' })
+  .nth(2)
+  .locator('.tag-grip')
+  .dragTo(page.locator('.filter-row[data-filter="국적"] .tag-edit-chip').nth(0), { targetPosition: { x: 4, y: 8 } })
+await sleep(500)
+check('편집 중에도 끌어서 순서 바꾸기', JSON.stringify(await editNames()) === JSON.stringify(['서양', '일본', '한국']), await editNames())
 for (let i = 1; i <= 14; i++) {
   await page.fill('input[placeholder^="새 필터 이름"]', `분류${i}`)
   await page.keyboard.press('Enter')

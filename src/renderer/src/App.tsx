@@ -819,7 +819,9 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
     if (zoom.isZoomed()) showZoom(zoom.reset().scale)
   }
 
+  const [tagPeek, setTagPeek] = useState(0)
   const stagePointer = useStagePointer({
+    onClick: () => setTagPeek((n) => n + 1),
     onDoubleClick: () => {
       if (player.info) player.togglePlay()
     },
@@ -950,6 +952,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
             {player.info && (
               <VideoTags
                 mediaKey={player.info.path}
+                peek={tagPeek}
                 groups={groupTags(catalog, tagsByPath[player.info.path] ?? [])}
               />
             )}
