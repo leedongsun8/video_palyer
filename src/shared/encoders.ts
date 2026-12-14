@@ -18,8 +18,8 @@ export function videoEncodeArgs(encoder: VideoEncoder, maxHeight = MAX_TRANSCODE
   switch (encoder) {
     case 'h264_nvenc':
       return [
-        '-c:v', 'h264_nvenc', '-preset', 'p3', '-rc', 'vbr', '-cq', '23', '-b:v', '0',
-        '-g', '48', '-pix_fmt', 'yuv420p', ...scale
+        '-c:v', 'h264_nvenc', '-preset', 'p3', '-tune', 'll', '-rc', 'vbr', '-cq', '23', '-b:v', '0',
+        '-bf', '0', '-g', '48', '-pix_fmt', 'yuv420p', ...scale
       ]
     case 'h264_qsv':
       return [

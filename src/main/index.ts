@@ -5,7 +5,7 @@ import { IPC } from '@shared/ipc'
 import { isMediaPath, MEDIA_EXTENSIONS, SUBTITLE_EXTENSIONS } from '@shared/formats'
 import type { FilterCatalog, LockStatus, PasswordResult, SavedPlaylist, Settings } from '@shared/types'
 import { getMediaInfo, getPlaybackStats, handleMediaProtocol, killActiveStream, registerMediaScheme } from './media'
-import { detectEncoder } from './encoders'
+import { detectEncoder, setGpuEnabled } from './encoders'
 import { getThumbnail } from './thumbnails'
 import { extractEmbeddedSubtitle, findExternalSubtitles, readSubtitleBytes } from './subtitles'
 import {
@@ -76,6 +76,7 @@ if (!app.requestSingleInstanceLock()) {
     nativeTheme.themeSource = 'dark'
     Menu.setApplicationMenu(null)
     initStore()
+    setGpuEnabled(getSettings().gpuTranscode)
     locked = isLockEnabled()
     void runAutoBackup()
     handleMediaProtocol()
@@ -175,6 +176,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle(IPC.getSettings, () => getSettings())
     ipcMain.handle(IPC.setSettings, (_e, patch: Partial<Settings>) => {
       const next = setSettings(patch)
+      if ('gpuTranscode' in patch) setGpuEnabled(next.gpuTranscode)
       if ('updateChannel' in patch) {
         applyUpdateChannel(next.updateChannel)
         void checkForUpdates()

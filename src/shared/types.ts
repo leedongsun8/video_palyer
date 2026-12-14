@@ -122,6 +122,8 @@ export interface Settings {
   shuffle: ShuffleMode
   /** 다시 열 때 보던 위치부터 이어서 재생 */
   resumePlayback: boolean
+  /** 변환 재생에 그래픽카드(NVENC 등)를 쓴다. 끄면 항상 CPU로 변환 */
+  gpuTranscode: boolean
   subtitleFontSize: number
   /** null이면 effectiveUpdateChannel 규칙을 따른다 */
   updateChannel: UpdateChannel | null
