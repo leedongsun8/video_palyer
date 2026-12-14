@@ -6,6 +6,7 @@ export const IPC = {
   expandPaths: 'fs:expand-paths',
   probe: 'media:probe',
   thumbnail: 'media:thumbnail',
+  playbackStats: 'media:playback-stats',
   readSubtitle: 'subtitle:read',
   findSubtitle: 'subtitle:find-external',
   extractSubtitle: 'subtitle:extract-embedded',

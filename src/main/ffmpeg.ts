@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { constants, setPriority } from 'node:os'
 import ffmpegStatic from 'ffmpeg-static'
 import ffprobeStatic from 'ffprobe-static'
 
@@ -18,17 +19,34 @@ export async function runFfmpeg(args: string[]): Promise<string> {
   return (await collect(FFMPEG_PATH, args)).toString('utf8')
 }
 
-export function runFfmpegBinary(args: string[], timeoutMs?: number): Promise<Buffer> {
-  return collect(FFMPEG_PATH, args, timeoutMs)
+/** lowPriority: 재생 중인 변환을 방해하지 않도록 백그라운드 우선순위로 실행 */
+export function runFfmpegBinary(args: string[], timeoutMs?: number, lowPriority = false): Promise<Buffer> {
+  return collect(FFMPEG_PATH, args, timeoutMs, lowPriority)
 }
+
+/** 프로세스 우선순위 변경. 권한이 없는 등 실패해도 재생에는 영향이 없다 */
+export function setProcessPriority(pid: number | undefined, priority: number): void {
+  if (!pid) return
+  try {
+    setPriority(pid, priority)
+  } catch {
+    /* 무시 */
+  }
+}
+
+export const PRIORITY = {
+  background: constants.priority.PRIORITY_BELOW_NORMAL,
+  playback: constants.priority.PRIORITY_ABOVE_NORMAL
+} as const
 
 export function spawnFfmpeg(args: string[]): ChildProcessWithoutNullStreams {
   return spawn(FFMPEG_PATH, args, { windowsHide: true })
 }
 
-function collect(bin: string, args: string[], timeoutMs?: number): Promise<Buffer> {
+function collect(bin: string, args: string[], timeoutMs?: number, lowPriority = false): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const proc = spawn(bin, args, { windowsHide: true })
+    if (lowPriority) setProcessPriority(proc.pid, PRIORITY.background)
     const out: Buffer[] = []
     const err: Buffer[] = []
     const timer = timeoutMs ? setTimeout(() => proc.kill('SIGKILL'), timeoutMs) : null

@@ -6,6 +6,7 @@ import type {
   LockStatus,
   PasswordResult,
   MediaInfo,
+  PlaybackStats,
   ResumeEntry,
   SavedPlaylist,
   Settings,
@@ -28,6 +29,7 @@ const api = {
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
 
   probe: (path: string): Promise<MediaInfo> => ipcRenderer.invoke(IPC.probe, path),
+  getPlaybackStats: (): Promise<PlaybackStats> => ipcRenderer.invoke(IPC.playbackStats),
   getThumbnail: (path: string, time: number): Promise<Uint8Array | null> =>
     ipcRenderer.invoke(IPC.thumbnail, path, time),
 

@@ -147,11 +147,6 @@ export function Controls(props: Props) {
             {formatTime(player.currentTime)} <span className="time-sep">/</span>{' '}
             {formatTime(player.duration)}
           </span>
-          {info && player.mode !== 'direct' && (
-            <span className="badge" title={t('convertingHint')}>
-              {t('converting')}
-            </span>
-          )}
         </div>
 
         <div className="controls-group">

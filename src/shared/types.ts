@@ -1,5 +1,14 @@
 export type PlaybackMode = 'direct' | 'remux' | 'transcode'
 
+/** 변환 재생에 쓰는 영상 인코더. libx264만 CPU, 나머지는 그래픽카드 */
+export type VideoEncoder = 'libx264' | 'h264_nvenc' | 'h264_qsv' | 'h264_amf'
+
+/** 재생 상태 표시용. cpu는 PC 전체 CPU 사용률(0~100) */
+export interface PlaybackStats {
+  encoder: VideoEncoder
+  cpu: number
+}
+
 export interface AudioTrackInfo {
   /** 오디오 스트림 중 몇 번째인지 (ffmpeg `0:a:N` 의 N) */
   index: number

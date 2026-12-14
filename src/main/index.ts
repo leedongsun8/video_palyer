@@ -4,7 +4,8 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'e
 import { IPC } from '@shared/ipc'
 import { isMediaPath, MEDIA_EXTENSIONS, SUBTITLE_EXTENSIONS } from '@shared/formats'
 import type { FilterCatalog, LockStatus, PasswordResult, SavedPlaylist, Settings } from '@shared/types'
-import { getMediaInfo, handleMediaProtocol, killActiveStream, registerMediaScheme } from './media'
+import { getMediaInfo, getPlaybackStats, handleMediaProtocol, killActiveStream, registerMediaScheme } from './media'
+import { detectEncoder } from './encoders'
 import { getThumbnail } from './thumbnails'
 import { extractEmbeddedSubtitle, findExternalSubtitles, readSubtitleBytes } from './subtitles'
 import {
@@ -78,6 +79,7 @@ if (!app.requestSingleInstanceLock()) {
     locked = isLockEnabled()
     void runAutoBackup()
     handleMediaProtocol()
+    void detectEncoder()
     registerIpc()
     mainWindow = createWindow()
     initUpdater(mainWindow)
@@ -163,6 +165,7 @@ if (!app.requestSingleInstanceLock()) {
 
     ipcMain.handle(IPC.expandPaths, (_e, paths: string[]) => expandPaths(paths))
     ipcMain.handle(IPC.probe, (_e, path: string) => getMediaInfo(path))
+    ipcMain.handle(IPC.playbackStats, () => getPlaybackStats())
     ipcMain.handle(IPC.thumbnail, (_e, path: string, time: number) => getThumbnail(path, time))
     ipcMain.handle(IPC.readSubtitle, (_e, path: string) => readSubtitleBytes(path))
     ipcMain.handle(IPC.findSubtitle, (_e, path: string) => findExternalSubtitles(path))
