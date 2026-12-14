@@ -42,8 +42,15 @@ export function detectEncoder(): Promise<VideoEncoder> {
   return detection
 }
 
+let gpuEnabled = true
+
+export function setGpuEnabled(enabled: boolean): void {
+  gpuEnabled = enabled
+}
+
+/** 지금 변환에 실제로 쓸 인코더 (설정에서 그래픽카드를 끄면 항상 CPU) */
 export function currentEncoder(): VideoEncoder {
-  return current
+  return gpuEnabled ? current : 'libx264'
 }
 
 /** 그래픽카드 변환이 실제 재생 중 실패했을 때 CPU로 되돌린다 */

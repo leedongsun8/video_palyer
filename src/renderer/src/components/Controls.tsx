@@ -365,6 +365,20 @@ export function Controls(props: Props) {
                     ))}
                   </div>
                 </div>
+                <div className="menu-row" title={t('gpuTranscodeHint')}>
+                  <span>{t('gpuTranscode')}</span>
+                  <div className="segmented">
+                    {[true, false].map((on) => (
+                      <button
+                        key={String(on)}
+                        className={settings.gpuTranscode === on ? 'active' : ''}
+                        onClick={() => props.onSettings({ gpuTranscode: on })}
+                      >
+                        {on ? t('on') : t('off')}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <div className="menu-row">
                   <span>{t('updateChannel')}</span>
                   <div className="segmented">

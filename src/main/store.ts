@@ -17,6 +17,7 @@ const DEFAULT_SETTINGS: Settings = {
   repeat: 'none',
   shuffle: 'off',
   resumePlayback: true,
+  gpuTranscode: true,
   subtitleFontSize: 32,
   updateChannel: null
 }
