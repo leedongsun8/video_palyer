@@ -70,7 +70,7 @@ const state = () =>
       rate: v.playbackRate,
       vol: v.volume,
       time: document.querySelector('.time')?.textContent,
-      badge: document.querySelector('.badge')?.textContent ?? null,
+      badge: document.querySelector('.playback-badge')?.textContent ?? null,
       sub: document.querySelector('.subtitle-text')?.textContent ?? null,
       title: document.querySelector('.titlebar-name')?.textContent,
       toast: document.querySelector('.toast')?.textContent ?? null,
@@ -183,7 +183,7 @@ try {
   s = await waitFor((s) => s.title === '02 MKV AC3.mkv' && playing(s))
   check(
     'MKV(AC3) remux 재생 + 변환 배지',
-    playing(s) && (await srcParam('mode')) === 'remux' && s.badge === '변환 재생 중' && s.items === 5,
+    playing(s) && (await srcParam('mode')) === 'remux' && s.badge?.startsWith('리먹스 재생') && s.items === 5,
     s
   )
   await shot('02-mkv')

@@ -20,7 +20,8 @@ export async function getThumbnail(path: string, time: number): Promise<Uint8Arr
         '-map', '0:V:0', '-frames:v', '1', '-vf', `scale=${WIDTH}:-2`,
         '-c:v', 'mjpeg', '-q:v', '5', '-f', 'image2pipe', 'pipe:1'
       ],
-      5000
+      5000,
+      true
     )
     if (jpeg.length === 0) return null
     const bytes = new Uint8Array(jpeg)

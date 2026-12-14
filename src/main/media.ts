@@ -6,7 +6,11 @@ import { protocol } from 'electron'
 import { MEDIA_SCHEME } from '@shared/ipc'
 import { decidePlaybackMode, parseFrameRate } from '@shared/formats'
 import type { MediaInfo, PlaybackMode } from '@shared/types'
-import { runFfprobe, spawnFfmpeg } from './ffmpeg'
+import { isHardwareEncoder, videoEncodeArgs } from '@shared/encoders'
+import type { PlaybackStats, VideoEncoder } from '@shared/types'
+import { currentEncoder, detectEncoder, fallBackToCpuEncoder } from './encoders'
+import { sampleCpuLoad } from './cpuLoad'
+import { PRIORITY, runFfprobe, setProcessPriority, spawnFfmpeg } from './ffmpeg'
 
 const TEXT_SUBTITLE_CODECS = ['subrip', 'srt', 'ass', 'ssa', 'webvtt', 'mov_text', 'text']
 
@@ -106,6 +110,10 @@ export function killActiveStream(): void {
   activeProc = null
 }
 
+export function getPlaybackStats(): PlaybackStats {
+  return { encoder: currentEncoder(), cpu: sampleCpuLoad() }
+}
+
 export function handleMediaProtocol(): void {
   protocol.handle(MEDIA_SCHEME, async (request) => {
     const url = new URL(request.url)
@@ -169,9 +177,12 @@ export function buildStreamArgs(
   mode: PlaybackMode,
   start: number,
   audio: number,
-  videoCodec?: string
+  videoCodec?: string,
+  encoder: VideoEncoder = 'libx264'
 ): string[] {
   const args = ['-hide_banner', '-loglevel', 'error', '-nostdin']
+  // 그래픽카드로 디코딩도 맡긴다(실패하면 ffmpeg가 CPU 디코딩으로 넘어감)
+  if (mode === 'transcode' && isHardwareEncoder(encoder)) args.push('-hwaccel', 'auto')
   if (start > 0) args.push('-ss', start.toFixed(3))
   args.push('-i', path, '-map', '0:V:0?', '-map', `0:a:${audio}?`, '-sn', '-dn')
   if (mode === 'remux') {
@@ -179,11 +190,8 @@ export function buildStreamArgs(
     // Chromium은 MP4 안의 HEVC를 hvc1 태그로만 인식한다
     if (videoCodec === 'hevc') args.push('-tag:v', 'hvc1')
   } else {
-    // 실시간 변환이 가능하도록 1080p로 제한하고 빠른 프리셋 사용
-    args.push(
-      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p',
-      '-vf', "scale=-2:'min(1080,ih)'"
-    )
+    // 실시간 변환이 가능하도록 1080p로 제한하고, 그래픽카드가 있으면 그것으로 인코딩한다
+    args.push(...videoEncodeArgs(encoder))
   }
   args.push(
     '-c:a', 'aac', '-b:a', '192k', '-ac', '2',
@@ -201,35 +209,58 @@ async function serveStream(
 ): Promise<Response> {
   killActiveStream()
   const info = await getMediaInfo(path)
-  const proc = spawnFfmpeg(buildStreamArgs(path, mode, start, audio, info.videoCodec))
-  activeProc = proc
-  proc.stderr.on('data', (d: Buffer) => console.error('[ffmpeg]', d.toString().trim()))
-  proc.stdout.on('error', () => undefined)
+  if (mode === 'transcode') await detectEncoder()
+
+  const launch = (encoder: VideoEncoder): ChildProcessWithoutNullStreams => {
+    const next = spawnFfmpeg(buildStreamArgs(path, mode, start, audio, info.videoCodec, encoder))
+    activeProc = next
+    if (mode === 'transcode') setProcessPriority(next.pid, PRIORITY.playback)
+    next.stderr.on('data', (d: Buffer) => console.error('[ffmpeg]', d.toString().trim()))
+    next.stdout.on('error', () => undefined)
+    return next
+  }
+
+  let proc = launch(mode === 'transcode' ? currentEncoder() : 'libx264')
+  let cancelled = false
 
   // remux는 실시간보다 훨씬 빠르므로, 소비 속도에 맞춰 stdout을 멈췄다 재개한다
   const body = new ReadableStream<Uint8Array>(
     {
       start(controller) {
-        proc.stdout.on('data', (chunk: Buffer) => {
-          try {
-            controller.enqueue(new Uint8Array(chunk))
-            if ((controller.desiredSize ?? 1) <= 0) proc.stdout.pause()
-          } catch {
-            proc.kill('SIGKILL')
-          }
-        })
-        proc.on('close', () => {
-          try {
-            controller.close()
-          } catch {
-            /* 이미 취소됨 */
-          }
-        })
+        const attach = (p: ChildProcessWithoutNullStreams): void => {
+          let gotData = false
+          p.stdout.on('data', (chunk: Buffer) => {
+            gotData = true
+            try {
+              controller.enqueue(new Uint8Array(chunk))
+              if ((controller.desiredSize ?? 1) <= 0) p.stdout.pause()
+            } catch {
+              p.kill('SIGKILL')
+            }
+          })
+          p.on('close', (code) => {
+            // 그래픽카드 인코딩이 시작도 못 하고 실패하면 CPU 인코딩으로 다시 시도한다
+            const failedToStart = !gotData && code !== 0 && activeProc === p && !cancelled
+            if (failedToStart && mode === 'transcode' && currentEncoder() !== 'libx264') {
+              fallBackToCpuEncoder()
+              proc = launch('libx264')
+              attach(proc)
+              return
+            }
+            try {
+              controller.close()
+            } catch {
+              /* 이미 취소됨 */
+            }
+          })
+        }
+        attach(proc)
       },
       pull() {
         proc.stdout.resume()
       },
       cancel() {
+        cancelled = true
         proc.kill('SIGKILL')
       }
     },
