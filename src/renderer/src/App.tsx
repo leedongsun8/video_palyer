@@ -19,6 +19,7 @@ import { PanelResizer } from './components/PanelResizer'
 import { TagDialog } from './components/TagDialog'
 import { VideoTags } from './components/VideoTags'
 import { PlaybackInfo } from './components/PlaybackInfo'
+import { SeekFreeze } from './components/SeekFreeze'
 import type { Bookmark } from '@shared/bookmarks'
 import { findNearbyBookmark } from '@shared/bookmarks'
 import { usePlayer } from './hooks/usePlayer'
@@ -978,6 +979,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
             }}
           >
             <video ref={videoRef} className="video" style={zoom.style} playsInline />
+            <SeekFreeze videoRef={videoRef} style={zoom.style} />
 
             {isAudioOnly && (
               <div className="audio-only">
