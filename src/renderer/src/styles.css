@@ -1164,10 +1164,40 @@ button:disabled {
   color: var(--text-dim);
 }
 
+/* 전체화면: 화면 끝에 마우스를 대면 창이 영상 위로 떠서 나온다 */
 .app.fullscreen .filter-slot,
 .app.fullscreen .playlist-slot,
 .app.fullscreen .bookmarks-slot {
-  display: none;
+  position: absolute;
+  z-index: 40;
+  padding-top: 0;
+  box-shadow: 0 0 30px rgba(0, 0, 0, 0.6);
+}
+
+.app.fullscreen .filter-slot {
+  left: 0;
+  top: 0;
+  bottom: 0;
+}
+
+.app.fullscreen .playlist-slot,
+.app.fullscreen .playlist-slot.playlist {
+  right: 0;
+  top: 0;
+  bottom: 0;
+  height: auto;
+  padding-top: 0;
+}
+
+.app.fullscreen .bookmarks-slot {
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+
+.app.fullscreen .workspace-row,
+.app.fullscreen .main {
+  position: relative;
 }
 
 .playlist-header {

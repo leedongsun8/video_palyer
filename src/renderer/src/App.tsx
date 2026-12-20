@@ -91,6 +91,10 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
   const [items, setItems] = useState<PlaylistItem[]>([])
   const [currentIndex, setCurrentIndex] = useState(-1)
   const [fullscreen, setFullscreen] = useState(false)
+  /** 전체화면에서 화면 끝에 마우스를 대면 잠깐 나오는 창 */
+  const [edgePanel, setEdgePanel] = useState<'filter' | 'playlist' | 'bookmarks' | null>(null)
+  const edgePanelRef = useRef(edgePanel)
+  edgePanelRef.current = edgePanel
   const [controlsVisible, setControlsVisible] = useState(true)
   const [menuOpen, setMenuOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
@@ -551,6 +555,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
   }, [updateSettings, showOsd, t])
 
   const toggleFullscreen = useCallback(() => {
+    setEdgePanel(null)
     void window.api.setFullscreen(!fullscreen)
   }, [fullscreen])
 
@@ -561,7 +566,10 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
       catalogRef.current = c
       setCatalog(c)
     })
-    const offFs = window.api.onFullscreenChange(setFullscreen)
+    const offFs = window.api.onFullscreenChange((v) => {
+      setFullscreen(v)
+      setEdgePanel(null)
+    })
     const offUpdate = window.api.onUpdateStatus(setUpdateStatus)
     return () => {
       offFs()
@@ -932,7 +940,15 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
           '--bookmarks-h': `${settings.bookmarksHeight}px`
         } as CSSProperties
       }
-      onMouseMove={pokeControls}
+      onMouseMove={(e) => {
+        pokeControls()
+        if (!fullscreen) return
+        const edge = 4
+        const at = e.clientX <= edge ? 'filter' : e.clientX >= window.innerWidth - edge ? 'playlist' : e.clientY >= window.innerHeight - edge ? 'bookmarks' : null
+        if (at) setEdgePanel(at)
+        else if (edgePanelRef.current && !(e.target as Element).closest('.filter-slot, .playlist-slot, .bookmarks-slot')) setEdgePanel(null)
+      }}
+      onMouseLeave={() => fullscreen && setEdgePanel(null)}
       onDragOver={(e) => {
         e.preventDefault()
         setDragOver(true)
@@ -948,12 +964,12 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
 
       <div className="main">
         <div className="workspace-row">
-          {!fullscreen && (
+          {(!fullscreen || edgePanel === 'filter') && (
             <FilterPanel
-              open={settings.filterOpen}
+              open={fullscreen || settings.filterOpen}
               catalog={catalog}
               onChange={saveCatalog}
-              onToggleOpen={() => updateSettings({ filterOpen: !settingsRef.current.filterOpen })}
+              onToggleOpen={() => (fullscreen ? setEdgePanel(null) : updateSettings({ filterOpen: !settingsRef.current.filterOpen }))}
               resizer={
                 <PanelResizer
                   panel="filter"
@@ -1098,10 +1114,10 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
             />
           </div>
 
-          {!fullscreen && (
+          {(!fullscreen || edgePanel === 'playlist') && (
             <PlaylistPanel
-              open={settings.playlistOpen}
-              onToggleOpen={() => updateSettings({ playlistOpen: !settings.playlistOpen })}
+              open={fullscreen || settings.playlistOpen}
+              onToggleOpen={() => (fullscreen ? setEdgePanel(null) : updateSettings({ playlistOpen: !settings.playlistOpen }))}
               items={visibleItems}
               currentIndex={visibleCurrent}
               emptyMessage={
@@ -1148,10 +1164,10 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
           )}
         </div>
 
-        {!fullscreen && (
+        {(!fullscreen || edgePanel === 'bookmarks') && (
           <BookmarksPanel
-            open={settings.bookmarksOpen}
-            onToggleOpen={() => updateSettings({ bookmarksOpen: !settings.bookmarksOpen })}
+            open={fullscreen || settings.bookmarksOpen}
+            onToggleOpen={() => (fullscreen ? setEdgePanel(null) : updateSettings({ bookmarksOpen: !settings.bookmarksOpen }))}
             path={bookmarkPath}
             bookmarks={bookmarks}
             onJump={jumpToBookmark}
