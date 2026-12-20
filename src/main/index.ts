@@ -25,6 +25,7 @@ import {
   setSettings
 } from './store'
 import { assignVideoTags, getTagsForPath, syncTagsForPaths } from './tags'
+import { addBookmark, getBookmarks, removeBookmark } from './bookmarks'
 import { exportBackup, importBackup, openBackupFolder, runAutoBackup } from './backup'
 import { isLockEnabled, MIN_PASSWORD_LENGTH, removePassword, savePassword, verifyPassword } from './lock'
 import { expandPaths } from './expandPaths'
@@ -193,6 +194,9 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle(IPC.getFilterCatalog, () => getFilterCatalog())
     ipcMain.handle(IPC.setFilterCatalog, (_e, next: FilterCatalog) => setFilterCatalog(next))
     ipcMain.handle(IPC.syncTagsForPaths, (_e, paths: string[]) => syncTagsForPaths(paths))
+    ipcMain.handle(IPC.getBookmarks, (_e, path: string) => getBookmarks(path))
+    ipcMain.handle(IPC.addBookmark, (_e, path: string, time: number) => addBookmark(path, time))
+    ipcMain.handle(IPC.removeBookmark, (_e, path: string, id: string) => removeBookmark(path, id))
     ipcMain.handle(IPC.getVideoTags, (_e, path: string) => getTagsForPath(path))
     ipcMain.handle(IPC.setVideoTags, (_e, path: string, tagIds: string[]) => assignVideoTags(path, tagIds))
     ipcMain.handle(IPC.getSeen, (_e, paths: string[]) => getSeen(paths))

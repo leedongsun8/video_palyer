@@ -21,7 +21,8 @@
     "icon": "electron scripts/render-icon.cjs --no-sandbox",
     "test:e2e:filter": "node e2e/filter.mjs",
     "test:e2e:security": "node e2e/security.mjs",
-    "test:e2e:transcode": "node e2e/transcode.mjs"
+    "test:e2e:transcode": "node e2e/transcode.mjs",
+    "test:e2e:bookmarks": "node e2e/bookmarks.mjs"
   },
   "dependencies": {
     "electron-updater": "^6.6.2",

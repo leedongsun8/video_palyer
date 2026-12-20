@@ -19,6 +19,8 @@ import { PanelResizer } from './components/PanelResizer'
 import { TagDialog } from './components/TagDialog'
 import { VideoTags } from './components/VideoTags'
 import { PlaybackInfo } from './components/PlaybackInfo'
+import type { Bookmark } from '@shared/bookmarks'
+import { findNearbyBookmark } from '@shared/bookmarks'
 import { usePlayer } from './hooks/usePlayer'
 import { useSubtitles } from './hooks/useSubtitles'
 import { useStagePointer } from './hooks/useStagePointer'
@@ -711,6 +713,11 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
         showOsd(t('speedValue', { value: next }))
         break
       }
+      case 'b':
+      case 'B':
+      case 'ㅠ':
+        if (player.info) void addBookmarkAt(player.getTime())
+        break
       case 'Delete':
         if (indexRef.current >= 0) void requestDelete(indexRef.current)
         break
@@ -821,6 +828,49 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
   }
 
   const [tagPeek, setTagPeek] = useState(0)
+  const [bookmarks, setBookmarks] = useState<Bookmark[]>([])
+  const bookmarkPath = player.info?.path ?? null
+  useEffect(() => {
+    setBookmarks([])
+    if (!bookmarkPath) return
+    let alive = true
+    void window.api.getBookmarks(bookmarkPath).then((list) => alive && setBookmarks(list))
+    return () => {
+      alive = false
+    }
+  }, [bookmarkPath])
+
+  const addBookmarkAt = useCallback(
+    async (time: number) => {
+      if (!bookmarkPath) return
+      if (findNearbyBookmark(bookmarks, time)) {
+        showOsd(t('bookmarkExists'))
+        return
+      }
+      setBookmarks(await window.api.addBookmark(bookmarkPath, time))
+      showOsd(`${t('bookmarkAdded')} ${formatTime(time)}`)
+      if (!settingsRef.current.bookmarksOpen) void updateSettings({ bookmarksOpen: true })
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [bookmarkPath, bookmarks, t]
+  )
+  const removeBookmark = useCallback(
+    async (id: string) => {
+      if (!bookmarkPath) return
+      setBookmarks(await window.api.removeBookmark(bookmarkPath, id))
+      showOsd(t('bookmarkRemoved'))
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [bookmarkPath, t]
+  )
+  const jumpToBookmark = useCallback(
+    (time: number) => {
+      player.seek(time)
+      if (videoRef.current?.paused) player.togglePlay()
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [player.seek, player.togglePlay]
+  )
   const stagePointer = useStagePointer({
     onClick: () => setTagPeek((n) => n + 1),
     onDoubleClick: () => {
@@ -1033,6 +1083,8 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
               onOpenSubtitleFile={() => void openSubtitleFile()}
               onSettings={updateSettings}
               onShowHelp={() => setHelpOpen(true)}
+              bookmarks={bookmarks.map((b) => b.time)}
+              onAddBookmark={(time) => void addBookmarkAt(time)}
               lockEnabled={lockEnabled}
               onPassword={setPasswordMode}
               onExportBackup={() => void exportBackup()}
@@ -1098,6 +1150,10 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
           <BookmarksPanel
             open={settings.bookmarksOpen}
             onToggleOpen={() => updateSettings({ bookmarksOpen: !settings.bookmarksOpen })}
+            path={bookmarkPath}
+            bookmarks={bookmarks}
+            onJump={jumpToBookmark}
+            onRemove={(id) => void removeBookmark(id)}
             resizer={
               <PanelResizer
                 panel="bookmarks"

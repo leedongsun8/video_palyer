@@ -60,6 +60,8 @@ interface Props {
   onOpenSubtitleFile: () => void
   onSettings: (patch: Partial<Settings>) => void
   onShowHelp: () => void
+  bookmarks: number[]
+  onAddBookmark: (time: number) => void
   lockEnabled: boolean
   onPassword: (mode: PasswordMode) => void
   onExportBackup: () => void
@@ -106,6 +108,8 @@ export function Controls(props: Props) {
               }
             : undefined
         }
+        bookmarks={props.bookmarks}
+        onAddBookmark={props.onAddBookmark}
       />
       <div className="controls-row">
         <div className="controls-group">
