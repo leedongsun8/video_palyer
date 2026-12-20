@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { IPC } from '@shared/ipc'
+import type { Bookmark } from '@shared/bookmarks'
 import type {
   BackupResult,
   FilterCatalog,
@@ -30,6 +31,11 @@ const api = {
 
   probe: (path: string): Promise<MediaInfo> => ipcRenderer.invoke(IPC.probe, path),
   getPlaybackStats: (): Promise<PlaybackStats> => ipcRenderer.invoke(IPC.playbackStats),
+  getBookmarks: (path: string): Promise<Bookmark[]> => ipcRenderer.invoke(IPC.getBookmarks, path),
+  addBookmark: (path: string, time: number): Promise<Bookmark[]> =>
+    ipcRenderer.invoke(IPC.addBookmark, path, time),
+  removeBookmark: (path: string, id: string): Promise<Bookmark[]> =>
+    ipcRenderer.invoke(IPC.removeBookmark, path, id),
   getThumbnail: (path: string, time: number): Promise<Uint8Array | null> =>
     ipcRenderer.invoke(IPC.thumbnail, path, time),
 

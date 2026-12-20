@@ -17,9 +17,13 @@ interface Props {
   onSeek: (time: number) => void
   /** 영상이 없는 파일(음악)은 넘기지 않는다 */
   preview?: SeekPreview
+  /** 진행바에 표시할 책갈피 위치(초) */
+  bookmarks?: number[]
+  /** 진행바 우클릭: 그 위치에 책갈피 */
+  onAddBookmark?: (time: number) => void
 }
 
-export function SeekBar({ currentTime, duration, bufferedEnd, onSeek, preview }: Props) {
+export function SeekBar({ currentTime, duration, bufferedEnd, onSeek, preview, bookmarks, onAddBookmark }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const [hover, setHover] = useState<{ x: number; fraction: number; width: number } | null>(null)
   const [dragTime, setDragTime] = useState<number | null>(null)
@@ -74,11 +78,19 @@ export function SeekBar({ currentTime, duration, bufferedEnd, onSeek, preview }:
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerLeave={onPointerLeave}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        if (duration > 0 && onAddBookmark) onAddBookmark(timeAt(e.clientX).time)
+      }}
     >
       <div className="seekbar-track">
         <div className="seekbar-buffered" style={{ width: `${bufPct}%` }} />
         <div className="seekbar-progress" style={{ width: `${pct}%` }} />
         <div className="seekbar-thumb" style={{ left: `${pct}%` }} />
+        {duration > 0 &&
+          bookmarks?.map((time) => (
+            <span key={time} className="seekbar-bookmark" style={{ left: `${Math.min(100, (time / duration) * 100)}%` }} />
+          ))}
       </div>
       {hover && duration > 0 &&
         (preview ? (

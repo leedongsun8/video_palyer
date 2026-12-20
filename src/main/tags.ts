@@ -92,7 +92,7 @@ async function fingerprintsOf(paths: string[]): Promise<Record<string, string>> 
   return result
 }
 
-async function fingerprintOf(path: string): Promise<string> {
+export async function fingerprintOf(path: string): Promise<string> {
   return (await fingerprintsOf([path]))[path]
 }
 

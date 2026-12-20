@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { app } from 'electron'
 import { EMPTY_CATALOG } from '@shared/filters'
 import type { FilterCatalog, ResumeEntry, SavedPlaylist, Settings, VideoTagMap } from '@shared/types'
+import { sanitizeBookmarks, type Bookmark } from '@shared/bookmarks'
 
 const DEFAULT_SETTINGS: Settings = {
   volume: 1,
@@ -87,6 +88,8 @@ let videoTags: JsonFile<VideoTagMap>
 let tagsByFingerprint: JsonFile<Record<string, string[]>>
 /** 경로 → 지문 계산 결과. 크기·수정 시각이 같으면 다시 읽지 않는다 */
 let fingerprints: JsonFile<Record<string, FingerprintEntry>>
+/** 영상 지문 → 책갈피 목록 */
+let bookmarks: JsonFile<Record<string, Bookmark[]>>
 let lock: JsonFile<LockData>
 
 export interface FingerprintEntry {
@@ -135,6 +138,7 @@ export function initStore(): void {
   videoTags = new JsonFile<VideoTagMap>('video-tag-ids.json', {})
   tagsByFingerprint = new JsonFile<Record<string, string[]>>('video-tags.json', {})
   fingerprints = new JsonFile<Record<string, FingerprintEntry>>('fingerprints.json', {})
+  bookmarks = new JsonFile<Record<string, Bookmark[]>>('bookmarks.json', {})
   lock = new JsonFile<LockData>('lock.json', {})
 }
 
@@ -242,7 +246,7 @@ export function clearVideoTags(path: string): void {
 }
 
 export function flushStoreSync(): void {
-  for (const file of [settings, resume, seen, playlist, catalog, videoTags, tagsByFingerprint, fingerprints, lock]) {
+  for (const file of [settings, resume, seen, playlist, catalog, videoTags, tagsByFingerprint, fingerprints, bookmarks, lock]) {
     try {
       file.flushSync()
     } catch {
@@ -290,4 +294,15 @@ export function getLockData(): LockData {
 
 export function setLockData(next: LockData): void {
   lock.set(next)
+}
+
+export function getBookmarksByFingerprint(fp: string): Bookmark[] {
+  return sanitizeBookmarks(bookmarks.get()[fp])
+}
+
+export function setBookmarksByFingerprint(fp: string, list: Bookmark[]): void {
+  const all = { ...bookmarks.get() }
+  if (list.length) all[fp] = list
+  else delete all[fp]
+  bookmarks.set(all)
 }
