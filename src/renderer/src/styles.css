@@ -1615,3 +1615,14 @@ body.resizing-y * {
 .playback-info.busy {
   background: rgba(90, 20, 20, 0.75);
 }
+
+/* 탐색 중 이전 장면을 붙잡아 두는 덮개 */
+.seek-freeze {
+  visibility: hidden;
+  pointer-events: none;
+  background: transparent;
+}
+
+.seek-freeze.on {
+  visibility: visible;
+}

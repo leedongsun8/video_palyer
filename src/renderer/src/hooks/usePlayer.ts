@@ -25,6 +25,8 @@ export function usePlayer(videoRef: RefObject<HTMLVideoElement | null>, callback
   const [bufferedEnd, setBufferedEnd] = useState(0)
   const [paused, setPaused] = useState(true)
   const [loading, setLoading] = useState(false)
+  /** 탐색 중. 이때는 이전 장면을 붙잡아 두고 로딩 아이콘을 늦게 띄운다 */
+  const [seeking, setSeeking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [rate, setRateState] = useState(1)
 
@@ -37,6 +39,14 @@ export function usePlayer(videoRef: RefObject<HTMLVideoElement | null>, callback
   /** 사용자가 재생을 원하는지. src를 바꿀 때 생기는 pause 이벤트와 구분하기 위해 따로 둔다. */
   const playIntentRef = useRef(false)
   const switchingRef = useRef(false)
+  const loadingTimer = useRef<number | null>(null)
+  /** 탐색이 이 시간 안에 끝나면 로딩 아이콘을 띄우지 않는다 */
+  const SEEK_SPINNER_DELAY = 400
+
+  const clearLoadingTimer = (): void => {
+    if (loadingTimer.current !== null) window.clearTimeout(loadingTimer.current)
+    loadingTimer.current = null
+  }
   const callbacksRef = useRef(callbacks)
   callbacksRef.current = callbacks
 
@@ -57,6 +67,7 @@ export function usePlayer(videoRef: RefObject<HTMLVideoElement | null>, callback
       setAudioIndex(audio)
       setError(null)
       setLoading(true)
+      setSeeking(false)
       if (nextMode === 'direct') {
         startRef.current = 0
         pendingSeekRef.current = startAt > 0 ? startAt : null
@@ -108,6 +119,7 @@ export function usePlayer(videoRef: RefObject<HTMLVideoElement | null>, callback
     setCurrentTime(0)
     setDuration(0)
     setLoading(false)
+    setSeeking(false)
     setError(null)
     if (v) {
       v.removeAttribute('src')
@@ -124,6 +136,7 @@ export function usePlayer(videoRef: RefObject<HTMLVideoElement | null>, callback
       const t = clamp(time, 0, Math.max(0, total - 0.5))
       setCurrentTime(t)
       if (modeRef.current === 'direct') {
+        setSeeking(true)
         if (pendingSeekRef.current !== null) pendingSeekRef.current = t
         else v.currentTime = t
         return
@@ -226,13 +239,36 @@ export function usePlayer(videoRef: RefObject<HTMLVideoElement | null>, callback
       if (!switchingRef.current) playIntentRef.current = false
       setPaused(true)
     }
-    const onWaiting = (): void => setLoading(true)
-    const onReady = (): void => setLoading(false)
+    // 탐색 중의 waiting은 잠깐이면 아이콘 없이 지나간다. 오래 걸릴 때만 아이콘을 띄운다
+    const onWaiting = (): void => {
+      if (!v.seeking) {
+        setLoading(true)
+        return
+      }
+      setSeeking(true)
+      clearLoadingTimer()
+      loadingTimer.current = window.setTimeout(() => {
+        loadingTimer.current = null
+        setLoading(true)
+      }, SEEK_SPINNER_DELAY)
+    }
+    const onReady = (): void => {
+      clearLoadingTimer()
+      setLoading(false)
+      if (!v.seeking) setSeeking(false)
+    }
+    const onSeeking = (): void => setSeeking(true)
+    const onSeeked = (): void => {
+      setSeeking(false)
+      // 재생 중이었으면 탐색이 끝나는 즉시 이어서 재생한다
+      if (playIntentRef.current && v.paused) void v.play().catch(() => undefined)
+    }
     const onEnded = (): void => callbacksRef.current.onEnded()
     const onError = (): void => {
       if (!infoRef.current || !v.getAttribute('src')) return
       if (tryFallback()) return
       setLoading(false)
+      setSeeking(false)
       const message = v.error?.message || 'MEDIA_ERR'
       setError(message)
       callbacksRef.current.onError(message)
@@ -246,6 +282,8 @@ export function usePlayer(videoRef: RefObject<HTMLVideoElement | null>, callback
     v.addEventListener('waiting', onWaiting)
     v.addEventListener('canplay', onReady)
     v.addEventListener('playing', onReady)
+    v.addEventListener('seeking', onSeeking)
+    v.addEventListener('seeked', onSeeked)
     v.addEventListener('ended', onEnded)
     v.addEventListener('error', onError)
     return () => {
@@ -254,9 +292,12 @@ export function usePlayer(videoRef: RefObject<HTMLVideoElement | null>, callback
       v.removeEventListener('progress', onProgress)
       v.removeEventListener('play', onPlay)
       v.removeEventListener('pause', onPause)
+      clearLoadingTimer()
       v.removeEventListener('waiting', onWaiting)
       v.removeEventListener('canplay', onReady)
       v.removeEventListener('playing', onReady)
+      v.removeEventListener('seeking', onSeeking)
+      v.removeEventListener('seeked', onSeeked)
       v.removeEventListener('ended', onEnded)
       v.removeEventListener('error', onError)
     }
@@ -271,6 +312,7 @@ export function usePlayer(videoRef: RefObject<HTMLVideoElement | null>, callback
     bufferedEnd,
     paused,
     loading,
+    seeking,
     error,
     rate,
     getTime,
