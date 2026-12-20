@@ -18,7 +18,7 @@ import { Menu, MenuItem } from './components/Menu'
 import { PanelResizer } from './components/PanelResizer'
 import { TagDialog } from './components/TagDialog'
 import { VideoTags } from './components/VideoTags'
-import { PlaybackBadge } from './components/PlaybackBadge'
+import { PlaybackInfo } from './components/PlaybackInfo'
 import { usePlayer } from './hooks/usePlayer'
 import { useSubtitles } from './hooks/useSubtitles'
 import { useStagePointer } from './hooks/useStagePointer'
@@ -950,7 +950,19 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
 
             {player.loading && player.info && <div className="spinner" />}
 
-            <PlaybackBadge mode={player.mode} active={!!player.info} />
+            {player.info && (
+              <PlaybackInfo
+                mediaKey={player.info.path}
+                peek={tagPeek}
+                info={player.info}
+                mode={player.mode}
+                audioIndex={player.audioIndex}
+                loading={player.loading}
+                gpuTranscode={settings.gpuTranscode}
+                version={version}
+                videoRef={videoRef}
+              />
+            )}
 
             {player.info && (
               <VideoTags

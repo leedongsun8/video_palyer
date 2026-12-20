@@ -2,7 +2,7 @@
 
 <img src="build/icon.png" width="96" alt="" />
 
-Windows용 설치형 동영상 플레이어입니다. Electron + React + TypeScript로 만들었고, 브라우저가 직접 재생하지 못하는 형식(MKV의 AC3 음성, AVI, HEVC 등)은 앱에 포함된 FFmpeg로 실시간 변환해 재생합니다. 변환 재생은 NVIDIA(NVENC)/Intel(QSV)/AMD(AMF) 그래픽카드 인코더를 자동으로 찾아 쓰고, 쓸 수 없으면 CPU(x264)로 변환합니다. 화면 오른쪽 위에 현재 재생 방식(직접/리먹스/변환), 사용 중인 인코더, CPU 사용률이 표시됩니다.
+Windows용 설치형 동영상 플레이어입니다. Electron + React + TypeScript로 만들었고, 브라우저가 직접 재생하지 못하는 형식(MKV의 AC3 음성, AVI, HEVC 등)은 앱에 포함된 FFmpeg로 실시간 변환해 재생합니다. 변환 재생은 NVIDIA(NVENC)/Intel(QSV)/AMD(AMF) 그래픽카드 인코더를 자동으로 찾아 쓰고, 쓸 수 없으면 CPU(x264)로 변환합니다. 영상을 열거나 재생 화면을 클릭하면 태그와 함께 5초 동안 오른쪽 위에 재생 정보(방식, 확장자, 코덱, 해상도, 인코더, GPU 설정, CPU 사용률, 프레임, 버퍼링 여부, 버전)가 표시됩니다.
 
 ## 주요 기능
 

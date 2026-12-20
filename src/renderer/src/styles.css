@@ -1480,36 +1480,41 @@ body.resizing-y * {
   user-select: none;
 }
 
-/* ---------- 재생 방식 표시 ---------- */
-.playback-badge {
+/* ---------- 재생 정보 표시 (태그처럼 5초) ---------- */
+.playback-info {
   position: absolute;
   top: calc(var(--titlebar-h) + 6px);
   right: 14px;
-  z-index: 14;
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 3px 9px;
+  z-index: 15;
+  padding: 7px 11px 8px;
   font-size: 11.5px;
+  line-height: 1.45;
   color: #fff;
-  background: rgba(0, 0, 0, 0.55);
-  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.62);
+  border-radius: 8px;
   pointer-events: none;
-  transition: opacity 0.2s;
 }
 
-.playback-badge.mode-transcode {
-  background: rgba(60, 40, 0, 0.7);
+.playback-info-title {
+  font-weight: 600;
+  margin-bottom: 2px;
 }
 
-.playback-badge.busy {
-  background: rgba(150, 30, 30, 0.8);
+.playback-info dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 10px;
+  margin: 0;
 }
 
-.playback-cpu {
-  opacity: 0.85;
+.playback-info dt {
+  color: rgba(255, 255, 255, 0.6);
 }
 
-.app.idle .playback-badge {
-  opacity: 0;
+.playback-info dd {
+  margin: 0;
+}
+
+.playback-info.busy {
+  background: rgba(90, 20, 20, 0.75);
 }

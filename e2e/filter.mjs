@@ -207,6 +207,8 @@ await page.mouse.click(stageBox.x + stageBox.width / 2, stageBox.y + stageBox.he
 await sleep(300)
 const tagsShown = await page.evaluate(() => [...document.querySelectorAll('.video-tags .tag-chip')].map((e) => e.textContent))
 check('화면 클릭 → 영상의 태그가 보임', tagsShown.includes('일본') && tagsShown.includes('숙녀'), tagsShown)
+const infoOnClick = await page.evaluate(() => document.querySelector('.playback-info')?.textContent ?? '')
+check('화면 클릭 → 오른쪽 위에 재생 정보(형식/코덱/해상도)도 보임', /직접 재생|리먹스|변환/.test(infoOnClick) && /\d+×\d+/.test(infoOnClick), infoOnClick)
 check('클릭해도 재생/일시정지는 그대로', (await page.evaluate(() => document.querySelector('video').paused)) === pausedBefore, null)
 await page.waitForFunction(() => !document.querySelector('.video-tags'), null, { timeout: 8000 })
 check('5초 뒤 태그가 사라짐', true, null)
