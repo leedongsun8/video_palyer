@@ -27,9 +27,9 @@ async function run(label, forced, file, expectBadge) {
   for (let i = 0; i < 60; i++) {
     s = await page.evaluate(() => {
       const v = document.querySelector('video')
-      return { t: v.currentTime, paused: v.paused, w: v.videoWidth, badge: document.querySelector('.playback-badge')?.textContent ?? null }
+      return { t: v.currentTime, paused: v.paused, w: v.videoWidth, badge: document.querySelector('.playback-info')?.textContent ?? null }
     })
-    if (!s.paused && s.t > 1.5 && s.badge && /CPU \d+%|직접|Direct/.test(s.badge)) break
+    if (!s.paused && s.t > 1.5 && s.badge) break
     await sleep(500)
   }
   check(`${label}: 재생됨`, !s.paused && s.t > 1.5 && s.w > 0, s)
@@ -37,9 +37,9 @@ async function run(label, forced, file, expectBadge) {
   await app.close()
 }
 
-await run('AVI(CPU 변환)', 'libx264', FILES.avi, /^(변환 재생|Transcode) · CPU\(x264\)/)
+await run('AVI(CPU 변환)', 'libx264', FILES.avi, /^(변환 재생|Transcode).*(CPU\(x264\))/)
 // 이 PC에서 쓸 수 없는 그래픽카드 인코더를 강제 → 자동으로 CPU 변환으로 바뀌어야 함
-await run('그래픽카드 인코더 실패 → CPU 전환', 'h264_nvenc', FILES.avi, /^(변환 재생|Transcode) · CPU\(x264\)/)
+await run('그래픽카드 인코더 실패 → CPU 전환', 'h264_nvenc', FILES.avi, /^(변환 재생|Transcode).*(CPU\(x264\))/)
 await run('MP4(직접 재생)', null, FILES.mp4, /^(직접 재생|Direct play)/)
 
 const failed = results.filter((r) => !r.ok).length

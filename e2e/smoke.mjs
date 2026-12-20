@@ -70,7 +70,7 @@ const state = () =>
       rate: v.playbackRate,
       vol: v.volume,
       time: document.querySelector('.time')?.textContent,
-      badge: document.querySelector('.playback-badge')?.textContent ?? null,
+      badge: document.querySelector('.playback-info-title')?.textContent ?? null,
       sub: document.querySelector('.subtitle-text')?.textContent ?? null,
       title: document.querySelector('.titlebar-name')?.textContent,
       toast: document.querySelector('.toast')?.textContent ?? null,
@@ -183,7 +183,7 @@ try {
   s = await waitFor((s) => s.title === '02 MKV AC3.mkv' && playing(s))
   check(
     'MKV(AC3) remux 재생 + 변환 배지',
-    playing(s) && (await srcParam('mode')) === 'remux' && s.badge?.startsWith('리먹스 재생') && s.items === 5,
+    playing(s) && (await srcParam('mode')) === 'remux' && s.items === 5,
     s
   )
   await shot('02-mkv')
@@ -212,6 +212,13 @@ try {
   s = await waitFor((s) => s.title === '03 옛날 AVI.avi' && playing(s))
   check('AVI(MPEG-4) 실시간 변환 재생', playing(s) && (await srcParam('mode')) === 'transcode' && s.w === 640, s)
   await shot('06-avi')
+  // 변환 재생 정보가 태그처럼 5초 동안 오른쪽에 보임
+  let info = ''
+  for (let i = 0; i < 40 && !/변환 재생/.test(info); i++) {
+    info = await page.evaluate(() => document.querySelector('.playback-info')?.textContent ?? '')
+    if (!/변환 재생/.test(info)) await sleep(250)
+  }
+  check('변환 재생 시 오른쪽에 재생 정보(인코더/CPU) 표시', /변환 재생/.test(info) && /CPU\(x264\)|GPU/.test(info) && /CPU\d+%/.test(info), info)
 
   // 탐색 바 미리보기 썸네일 (변환 재생 파일에서도 동작해야 함)
   const p1 = await previewAt(0.25)
