@@ -1672,3 +1672,41 @@ body.resizing-y * {
 .playlist-header {
   user-select: none;
 }
+
+.bookmark-scope {
+  margin-right: 6px;
+}
+
+.bookmarks-list.grouped {
+  align-items: stretch;
+  gap: 14px;
+}
+
+.bookmark-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.bookmark-group-name {
+  max-width: 220px;
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bookmark-group-cards {
+  flex: 1;
+  display: flex;
+  gap: 8px;
+  min-height: 0;
+}
+
+.deck-path {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  word-break: break-all;
+}

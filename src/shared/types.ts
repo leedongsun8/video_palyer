@@ -127,6 +127,21 @@ export interface Settings {
   subtitleFontSize: number
   /** null이면 effectiveUpdateChannel 규칙을 따른다 */
   updateChannel: UpdateChannel | null
+  /** 책갈피 창: 지금 영상만 / 필터에 걸린 재생목록 영상의 책갈피 모두 */
+  bookmarkScope: 'current' | 'filter'
+  /** 밑장빼기 동영상 경로. 없으면 null */
+  deckVideo: string | null
+  /** 밑장빼기 추가 지정 키 (KeyboardEvent.code). 기본 키(ESC 연타, 좌+우 클릭)는 항상 동작 */
+  deckKey: string | null
+}
+
+/** 밑장빼기 모드 상태. 종료 후 다시 켜도 이어서 재생한다 */
+export interface DeckState {
+  active: boolean
+  /** 밑장빼기 전 패널 상태. 돌아갈 때 복원 */
+  panels: { filterOpen: boolean; playlistOpen: boolean; bookmarksOpen: boolean } | null
+  /** 밑장빼기 전에 보던 재생목록 위치. 돌아가기는 이번 실행에서만 */
+  returnIndex: number
 }
 
 export type TrashResult = { ok: true; trashed: string[] } | { ok: false; message: string }

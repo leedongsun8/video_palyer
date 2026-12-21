@@ -24,3 +24,13 @@ export async function removeBookmark(path: string, id: string): Promise<Bookmark
   setBookmarksByFingerprint(fp, next)
   return next
 }
+
+/** 여러 영상의 책갈피를 한 번에. 책갈피가 없는 영상은 빠진다 */
+export async function getBookmarksForPaths(paths: string[]): Promise<Record<string, Bookmark[]>> {
+  const out: Record<string, Bookmark[]> = {}
+  for (const path of paths) {
+    const list = await getBookmarks(path)
+    if (list.length) out[path] = list
+  }
+  return out
+}

@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { IPC } from '@shared/ipc'
 import type { Bookmark } from '@shared/bookmarks'
+import type { DeckState } from '@shared/types'
 import type {
   BackupResult,
   FilterCatalog,
@@ -36,6 +37,10 @@ const api = {
     ipcRenderer.invoke(IPC.addBookmark, path, time),
   removeBookmark: (path: string, id: string): Promise<Bookmark[]> =>
     ipcRenderer.invoke(IPC.removeBookmark, path, id),
+  getBookmarksMany: (paths: string[]): Promise<Record<string, Bookmark[]>> =>
+    ipcRenderer.invoke(IPC.getBookmarksMany, paths),
+  getDeckState: (): Promise<DeckState> => ipcRenderer.invoke(IPC.getDeckState),
+  setDeckState: (state: DeckState): Promise<void> => ipcRenderer.invoke(IPC.setDeckState, state),
   getThumbnail: (path: string, time: number): Promise<Uint8Array | null> =>
     ipcRenderer.invoke(IPC.thumbnail, path, time),
 

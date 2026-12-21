@@ -20,6 +20,7 @@ import { TagDialog } from './components/TagDialog'
 import { VideoTags } from './components/VideoTags'
 import { PlaybackInfo } from './components/PlaybackInfo'
 import { SeekFreeze } from './components/SeekFreeze'
+import { DeckDialog } from './components/DeckDialog'
 import type { Bookmark } from '@shared/bookmarks'
 import { findNearbyBookmark } from '@shared/bookmarks'
 import { usePlayer } from './hooks/usePlayer'
@@ -28,7 +29,7 @@ import { useStagePointer } from './hooks/useStagePointer'
 import { useVideoZoom } from './hooks/useVideoZoom'
 import { clamp, fileName, formatTime } from './lib/format'
 import { I18nProvider, systemLanguage, useT } from './lib/i18n'
-import { SHUFFLE_ORDER, pickShuffle } from './lib/shuffle'
+import { SHUFFLE_ORDER, drawBag, pickShuffle } from './lib/shuffle'
 
 const HIDE_CONTROLS_MS = 2500
 const SAVE_RESUME_MS = 5000
@@ -98,6 +99,12 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
   const [controlsVisible, setControlsVisible] = useState(true)
   const [menuOpen, setMenuOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
+  const [deckOpen, setDeckOpen] = useState(false)
+  const deckOpenRef = useRef(false)
+  deckOpenRef.current = deckOpen
+  const [deckActive, setDeckActive] = useState(false)
+  const deckActiveRef = useRef(false)
+  deckActiveRef.current = deckActive
   const [passwordMode, setPasswordMode] = useState<PasswordMode | null>(null)
   const [dragOver, setDragOver] = useState(false)
   const [osd, setOsd] = useState<string | null>(null)
@@ -122,6 +129,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
   const itemsRef = useRef(items)
   itemsRef.current = items
   const indexRef = useRef(currentIndex)
+  const randomBagRef = useRef<{ key: string; queue: number[] } | null>(null)
   indexRef.current = currentIndex
   const settingsRef = useRef(settings)
   settingsRef.current = settings
@@ -307,6 +315,16 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
       const list = itemsRef.current
       const filtered = candidates.filter((i) => itemMatchesFilter(list[i].path))
       const pool = filtered.length ? filtered : candidates
+      // 계속 랜덤: 섞은 순서를 한 바퀴 다 돌 때까지 같은 영상이 다시 나오지 않는다
+      if (mode === 'random') {
+        const key = pool.join(',')
+        const prev = randomBagRef.current
+        const drawn = drawBag(prev && prev.key === key ? prev.queue : [], pool, indexRef.current)
+        if (!drawn) return false
+        randomBagRef.current = { key, queue: drawn.bag }
+        void playIndex(drawn.next)
+        return true
+      }
       const pick = pickShuffle(pool, (i) => list[i].seen, indexRef.current, mode)
       if (!pick) return false
       if (pick.restarted) {
@@ -466,6 +484,11 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
   function handleEnded(): void {
     const info = player.info
     if (info) void window.api.clearResume(info.path)
+    if (deckActiveRef.current && info) {
+      // 밑장빼기 영상은 끝나면 처음부터 반복
+      void player.load(info.path, 0, true)
+      return
+    }
     if (settingsRef.current.repeat === 'one') void playIndex(indexRef.current)
     else playNext()
   }
@@ -612,9 +635,17 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
       const pending = await window.api.takePendingFiles()
       if (cancelled) return
       if (pending.length) void addPathsRef.current(pending, true)
-      // 보던 파일은 일시정지 상태로 열어 둔다
-      else if (saved.current >= 0 && indexRef.current === -1 && itemsRef.current[saved.current])
+      const deck = await window.api.getDeckState()
+      if (cancelled) return
+      const resumeDeck = deck.active && !!settingsRef.current.deckVideo
+      // 보던 파일은 일시정지 상태로 열어 둔다. 밑장빼기 중이면 그 영상을 연다
+      if (!resumeDeck && !pending.length && saved.current >= 0 && indexRef.current === -1 && itemsRef.current[saved.current])
         void playIndexRef.current(saved.current, true, false)
+      // 밑장빼기 중에 종료했으면 밑장빼기 영상을 이어서 연다
+      if (resumeDeck) {
+        deckReturnRef.current = deck.returnIndex
+        void enterDeckRef.current(true, true)
+      }
     })()
     return () => {
       cancelled = true
@@ -802,11 +833,26 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
     void window.api.minimizeWindow()
   }
   useEffect(() => {
+    // ESC 한 번은 잠깐 기다렸다가 최소화, 그 사이 한 번 더 누르면 밑장빼기
+    let lastEsc = 0
+    let escTimer = 0
     const onEsc = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape') return
+      // 밑장빼기 설정 창이 떠 있으면 그 창이 처리한다
+      if (deckOpenRef.current) return
       e.preventDefault()
       e.stopImmediatePropagation()
-      if (!e.repeat) minimizeRef.current()
+      if (e.repeat) return
+      const now = performance.now()
+      if (now - lastEsc < 350) {
+        window.clearTimeout(escTimer)
+        lastEsc = 0
+        deckToggleRef.current()
+        return
+      }
+      lastEsc = now
+      window.clearTimeout(escTimer)
+      escTimer = window.setTimeout(() => minimizeRef.current(), 350)
     }
     window.addEventListener('keydown', onEsc, true)
     return () => window.removeEventListener('keydown', onEsc, true)
@@ -880,6 +926,118 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [player.seek, player.togglePlay]
   )
+
+  const [bookmarkReload, setBookmarkReload] = useState(0)
+  /** 다른 영상의 책갈피: 재생목록에 있으면 그 항목을, 없으면 파일을 바로 열고 그 위치부터 재생 */
+  const jumpToOtherBookmark = async (path: string, time: number): Promise<void> => {
+    const idx = itemsRef.current.findIndex((it) => it.path === path)
+    if (idx >= 0) await playIndexRef.current(idx, true, true)
+    else await player.load(path, time, true)
+    if (idx >= 0) player.seek(time)
+  }
+
+  // ---------- 밑장빼기 ----------
+  const deckReturnRef = useRef(-1)
+  const enterDeck = async (startPaused = false, keepReturn = false): Promise<void> => {
+    const video = settingsRef.current.deckVideo
+    if (!video) {
+      showOsd(t('deckNotSet'))
+      minimizeRef.current()
+      return
+    }
+    // 재시작으로 이어갈 때는 돌아갈 영상과, 들어가기 전 패널 상태를 그대로 둔다
+    if (!keepReturn && !deckActiveRef.current) {
+      const st = settingsRef.current
+      deckReturnRef.current = indexRef.current
+      saveResumeRef.current()
+      void window.api.setDeckState({
+        active: true,
+        panels: { filterOpen: st.filterOpen, playlistOpen: st.playlistOpen, bookmarksOpen: st.bookmarksOpen },
+        returnIndex: indexRef.current
+      })
+    } else if (deckReturnRef.current < 0) {
+      deckReturnRef.current = (await window.api.getDeckState()).returnIndex
+    }
+    setDeckActive(true)
+    deckActiveRef.current = true
+    updateSettings({ filterOpen: false, playlistOpen: false, bookmarksOpen: false })
+    const saved = await window.api.getResume(video)
+    const start =
+      saved && saved.position > RESUME_MARGIN && saved.position < saved.duration - RESUME_MARGIN ? saved.position : 0
+    indexRef.current = -1
+    setCurrentIndex(-1)
+    await player.load(video, start, !startPaused)
+    showOsd(t('deckOn'))
+  }
+  const leaveDeck = async (): Promise<void> => {
+    const state = await window.api.getDeckState()
+    void window.api.setDeckState({ active: false, panels: null, returnIndex: -1 })
+    setDeckActive(false)
+    deckActiveRef.current = false
+    if (state.panels) updateSettings(state.panels)
+    const back = deckReturnRef.current >= 0 ? deckReturnRef.current : state.returnIndex
+    deckReturnRef.current = -1
+    if (back >= 0 && itemsRef.current[back]) void playIndexRef.current(back, true, true)
+    showOsd(t('deckBack'))
+  }
+  const toggleDeck = (): void => {
+    if (locked) return
+    if (deckActiveRef.current) void leaveDeck()
+    else void enterDeck()
+  }
+  const deckToggleRef = useRef(toggleDeck)
+  deckToggleRef.current = toggleDeck
+  const enterDeckRef = useRef(enterDeck)
+  enterDeckRef.current = enterDeck
+
+  // 추가 지정 키, 마우스 왼쪽+오른쪽이 겹쳐 눌림
+  useEffect(() => {
+    const held = { left: false, right: false }
+    let chorded = false
+    const onKey = (e: KeyboardEvent): void => {
+      const code = settingsRef.current.deckKey
+      if (!code || e.code !== code || e.repeat || deckOpenRef.current) return
+      const target = e.target as HTMLElement
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return
+      e.preventDefault()
+      deckToggleRef.current()
+    }
+    const clearHeld = (): void => {
+      held.left = false
+      held.right = false
+      chorded = false
+    }
+    // 마우스는 첫 버튼에만 pointerdown이 오고, 겹쳐 누르는 두 번째 버튼은 mousedown으로 온다
+    const onDown = (e: MouseEvent): void => {
+      if (e.button === 0) held.left = true
+      if (e.button === 2) held.right = true
+      const both = (held.left && held.right) || ((e.buttons & 1) !== 0 && (e.buttons & 2) !== 0)
+      if (!both || chorded) return
+      chorded = true
+      e.preventDefault()
+      deckToggleRef.current()
+    }
+    const onUp = (e: MouseEvent): void => {
+      if (e.button === 0) held.left = false
+      if (e.button === 2) held.right = false
+      if (!held.left && !held.right) chorded = false
+    }
+    const onMenu = (e: Event): void => {
+      if (held.left || chorded) e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('mousedown', onDown, true)
+    window.addEventListener('mouseup', onUp, true)
+    window.addEventListener('blur', clearHeld)
+    window.addEventListener('contextmenu', onMenu, true)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('mousedown', onDown, true)
+      window.removeEventListener('mouseup', onUp, true)
+      window.removeEventListener('blur', clearHeld)
+      window.removeEventListener('contextmenu', onMenu, true)
+    }
+  }, [])
   const stagePointer = useStagePointer({
     onClick: () => setTagPeek((n) => n + 1),
     onDoubleClick: () => {
@@ -1100,6 +1258,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
               onToggleBookmarks={() => updateSettings({ bookmarksOpen: !settings.bookmarksOpen })}
               onOpenSubtitleFile={() => void openSubtitleFile()}
               onSettings={updateSettings}
+              onDeckSetup={() => setDeckOpen(true)}
               onShowHelp={() => setHelpOpen(true)}
               bookmarks={bookmarks.map((b) => b.time)}
               onAddBookmark={(time) => void addBookmarkAt(time)}
@@ -1172,6 +1331,14 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
             bookmarks={bookmarks}
             onJump={jumpToBookmark}
             onRemove={(id) => void removeBookmark(id)}
+            scope={settings.bookmarkScope}
+            onScope={(bookmarkScope) => updateSettings({ bookmarkScope })}
+            paths={items.filter((it) => itemMatchesFilter(it.path)).map((it) => it.path)}
+            onJumpOther={(path, time) => void jumpToOtherBookmark(path, time)}
+            onRemoveOther={(path, id) =>
+              void window.api.removeBookmark(path, id).then(() => setBookmarkReload((n) => n + 1))
+            }
+            reload={bookmarkReload}
             resizer={
               <PanelResizer
                 panel="bookmarks"
@@ -1220,6 +1387,14 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
         />
       )}
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+      {deckOpen && (
+        <DeckDialog
+          video={settings.deckVideo}
+          hotkey={settings.deckKey}
+          onChange={(patch) => updateSettings(patch)}
+          onClose={() => setDeckOpen(false)}
+        />
+      )}
       {passwordMode && (
         <PasswordDialog mode={passwordMode} onClose={() => setPasswordMode(null)} onDone={onPasswordDone} />
       )}

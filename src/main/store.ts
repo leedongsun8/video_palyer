@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, promises as fs, readFileSync, rena
 import { join } from 'node:path'
 import { app } from 'electron'
 import { EMPTY_CATALOG } from '@shared/filters'
-import type { FilterCatalog, ResumeEntry, SavedPlaylist, Settings, VideoTagMap } from '@shared/types'
+import type { DeckState, FilterCatalog, ResumeEntry, SavedPlaylist, Settings, VideoTagMap } from '@shared/types'
 import { sanitizeBookmarks, type Bookmark } from '@shared/bookmarks'
 
 const DEFAULT_SETTINGS: Settings = {
@@ -20,7 +20,10 @@ const DEFAULT_SETTINGS: Settings = {
   resumePlayback: true,
   gpuTranscode: true,
   subtitleFontSize: 32,
-  updateChannel: null
+  updateChannel: null,
+  bookmarkScope: 'current',
+  deckVideo: null,
+  deckKey: null
 }
 
 const MAX_RESUME_ENTRIES = 500
@@ -90,6 +93,7 @@ let tagsByFingerprint: JsonFile<Record<string, string[]>>
 let fingerprints: JsonFile<Record<string, FingerprintEntry>>
 /** 영상 지문 → 책갈피 목록 */
 let bookmarks: JsonFile<Record<string, Bookmark[]>>
+let deck: JsonFile<DeckState>
 let lock: JsonFile<LockData>
 
 export interface FingerprintEntry {
@@ -139,6 +143,7 @@ export function initStore(): void {
   tagsByFingerprint = new JsonFile<Record<string, string[]>>('video-tags.json', {})
   fingerprints = new JsonFile<Record<string, FingerprintEntry>>('fingerprints.json', {})
   bookmarks = new JsonFile<Record<string, Bookmark[]>>('bookmarks.json', {})
+  deck = new JsonFile<DeckState>('deck.json', { active: false, panels: null, returnIndex: -1 })
   lock = new JsonFile<LockData>('lock.json', {})
 }
 
@@ -246,7 +251,7 @@ export function clearVideoTags(path: string): void {
 }
 
 export function flushStoreSync(): void {
-  for (const file of [settings, resume, seen, playlist, catalog, videoTags, tagsByFingerprint, fingerprints, bookmarks, lock]) {
+  for (const file of [settings, resume, seen, playlist, catalog, videoTags, tagsByFingerprint, fingerprints, bookmarks, deck, lock]) {
     try {
       file.flushSync()
     } catch {
@@ -305,4 +310,12 @@ export function setBookmarksByFingerprint(fp: string, list: Bookmark[]): void {
   if (list.length) all[fp] = list
   else delete all[fp]
   bookmarks.set(all)
+}
+
+export function getDeckState(): DeckState {
+  return deck.get()
+}
+
+export function setDeckState(next: DeckState): void {
+  deck.set(next)
 }

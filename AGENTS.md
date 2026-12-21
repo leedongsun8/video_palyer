@@ -81,6 +81,8 @@ npm run build && npm run test:e2e   # Linux에서는 화면이 없으면 xvfb-ru
 
 `e2e/playlist.mjs`(`npm run test:e2e:playlist`)는 임시 폴더의 영상으로 랜덤 재생(안 본 것만/계속 랜덤, 본 기록 유지, 이전)과 휴지통 삭제(확인 창, 같은 이름 자막, 재생목록 오른쪽 클릭)를 확인한다. 실제로 휴지통(Linux: `~/.local/share/Trash`)에 파일을 보낸다.
 
+`e2e/deck.mjs`(`npm run test:e2e:deck`)는 책갈피 전체 보기, 계속 랜덤의 한 바퀴 중복 없음, 밑장빼기(ESC 두 번, 마우스 좌+우, 추가 키, 재시작 후 유지와 이어보기)를 확인한다.
+
 ## 배포
 
 - 정식: `npm version patch|minor|major` → `git push --follow-tags` → `release.yml`이 Windows 설치 파일을 GitHub Releases에 올린다.
