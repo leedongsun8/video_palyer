@@ -1046,20 +1046,23 @@ button:disabled {
   flex: 1;
   min-height: 0;
   display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: flex-start;
   gap: 8px;
   padding: 6px 10px 8px;
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .bookmark-card {
   position: relative;
   flex: 0 0 auto;
-  height: 100%;
+  width: 112px;
 }
 
 .bookmark-jump {
-  height: 100%;
+  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -1072,8 +1075,7 @@ button:disabled {
 }
 
 .bookmark-thumb {
-  flex: 1;
-  min-height: 0;
+  width: 100%;
   aspect-ratio: 16 / 9;
   display: block;
   overflow: hidden;
@@ -1678,8 +1680,10 @@ body.resizing-y * {
 }
 
 .bookmarks-list.grouped {
+  flex-direction: column;
+  flex-wrap: nowrap;
   align-items: stretch;
-  gap: 14px;
+  gap: 10px;
 }
 
 .bookmark-group {
@@ -1687,10 +1691,10 @@ body.resizing-y * {
   flex-direction: column;
   gap: 3px;
   min-width: 0;
+  width: 100%;
 }
 
 .bookmark-group-name {
-  max-width: 220px;
   font-size: 11px;
   color: var(--text-dim);
   white-space: nowrap;
@@ -1699,10 +1703,10 @@ body.resizing-y * {
 }
 
 .bookmark-group-cards {
-  flex: 1;
   display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
   gap: 8px;
-  min-height: 0;
 }
 
 .deck-path {

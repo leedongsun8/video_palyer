@@ -56,6 +56,14 @@ await page.click('.bookmark-scope button:has-text("전체 보기")')
 await sleep(800)
 const groups = await page.evaluate(() => [...document.querySelectorAll('.bookmark-group')].map((g) => g.dataset.name))
 check('전체 보기: 영상별로 묶어서 표시', groups.length === 2, groups)
+const stacked = await page.evaluate(() => {
+  const groups = [...document.querySelectorAll('.bookmark-group')]
+  if (groups.length < 2) return null
+  const a = groups[0].getBoundingClientRect()
+  const b = groups[1].getBoundingClientRect()
+  return { firstBottom: Math.round(a.bottom), secondTop: Math.round(b.top) }
+})
+check('전체 보기: 영상 묶음이 위에서 아래로', !!stacked && stacked.secondTop >= stacked.firstBottom - 1, stacked)
 await page.screenshot({ path: '/tmp/bm-all.png' })
 const nowTitle = await title()
 const other = groups.find((g) => g !== nowTitle)
