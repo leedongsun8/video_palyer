@@ -982,6 +982,8 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
   }
   const toggleDeck = (): void => {
     if (locked) return
+    setStageMenu(null)
+    setEdgePanel(null)
     if (deckActiveRef.current) void leaveDeck()
     else void enterDeck()
   }
@@ -1006,6 +1008,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
       held.left = false
       held.right = false
       chorded = false
+      document.documentElement.dataset.deckChord = ''
     }
     // 마우스는 첫 버튼에만 pointerdown이 오고, 겹쳐 누르는 두 번째 버튼은 mousedown으로 온다
     const onDown = (e: MouseEvent): void => {
@@ -1014,16 +1017,26 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
       const both = (held.left && held.right) || ((e.buttons & 1) !== 0 && (e.buttons & 2) !== 0)
       if (!both || chorded) return
       chorded = true
+      document.documentElement.dataset.deckChord = '1'
       e.preventDefault()
       deckToggleRef.current()
     }
     const onUp = (e: MouseEvent): void => {
       if (e.button === 0) held.left = false
       if (e.button === 2) held.right = false
-      if (!held.left && !held.right) chorded = false
+      if (!held.left && !held.right) {
+        chorded = false
+        // 오른쪽 버튼을 뗄 때 오는 contextmenu까지 막는다
+        window.setTimeout(() => {
+          if (!held.left && !held.right) document.documentElement.dataset.deckChord = ''
+        }, 400)
+      }
     }
     const onMenu = (e: Event): void => {
-      if (held.left || chorded) e.preventDefault()
+      if (held.left || chorded || document.documentElement.dataset.deckChord === '1') {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+      }
     }
     window.addEventListener('keydown', onKey)
     window.addEventListener('mousedown', onDown, true)
@@ -1101,6 +1114,11 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
       onMouseMove={(e) => {
         pokeControls()
         if (!fullscreen) return
+        // 밑장빼기 전체화면에서는 가장자리에 창을 띄우지 않는다
+        if (deckActiveRef.current) {
+          if (edgePanelRef.current) setEdgePanel(null)
+          return
+        }
         const edge = 4
         const at = e.clientX <= edge ? 'filter' : e.clientX >= window.innerWidth - edge ? 'playlist' : e.clientY >= window.innerHeight - edge ? 'bookmarks' : null
         if (at) setEdgePanel(at)
@@ -1122,7 +1140,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
 
       <div className="main">
         <div className="workspace-row">
-          {(!fullscreen || edgePanel === 'filter') && (
+          {(!fullscreen || (!deckActive && edgePanel === 'filter')) && (
             <FilterPanel
               open={fullscreen || settings.filterOpen}
               catalog={catalog}
@@ -1149,7 +1167,13 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
             onContextMenu={(e) => {
               e.preventDefault()
               if (!player.info || (e.target as Element).closest('button, input, .controls, .menu, .modal, .toast')) return
-              setStageMenu({ x: e.clientX, y: e.clientY })
+              const x = e.clientX
+              const y = e.clientY
+              // 오른쪽을 누른 직후 왼쪽이 겹치면 밑장빼기이므로 메뉴를 열지 않는다
+              window.setTimeout(() => {
+                if (document.documentElement.dataset.deckChord === '1') return
+                setStageMenu({ x, y })
+              }, 280)
             }}
           >
             <video ref={videoRef} className="video" style={zoom.style} playsInline />
@@ -1273,7 +1297,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
             />
           </div>
 
-          {(!fullscreen || edgePanel === 'playlist') && (
+          {(!fullscreen || (!deckActive && edgePanel === 'playlist')) && (
             <PlaylistPanel
               open={fullscreen || settings.playlistOpen}
               onToggleOpen={() => (fullscreen ? setEdgePanel(null) : updateSettings({ playlistOpen: !settings.playlistOpen }))}
@@ -1323,7 +1347,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
           )}
         </div>
 
-        {(!fullscreen || edgePanel === 'bookmarks') && (
+        {(!fullscreen || (!deckActive && edgePanel === 'bookmarks')) && (
           <BookmarksPanel
             open={fullscreen || settings.bookmarksOpen}
             onToggleOpen={() => (fullscreen ? setEdgePanel(null) : updateSettings({ bookmarksOpen: !settings.bookmarksOpen }))}
