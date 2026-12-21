@@ -6,7 +6,8 @@ const catalog: FilterCatalog = {
   version: 2,
   filters: [{ id: 'f1', name: '국적', tags: [{ id: 't1', name: '일본' }, { id: 't2', name: '한국' }] }],
   activeTagIds: ['t1', 'gone'],
-  matchMode: 'any'
+  matchMode: 'any',
+  untaggedOnly: false
 }
 
 describe('backup', () => {

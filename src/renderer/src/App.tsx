@@ -224,7 +224,8 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
       tagsByPathRef.current[path] ?? [],
       cat.filters,
       cat.activeTagIds,
-      cat.matchMode
+      cat.matchMode,
+      cat.untaggedOnly
     )
   }, [])
 
@@ -422,10 +423,11 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
         tagsByPath[items[i].path] ?? [],
         catalog.filters,
         catalog.activeTagIds,
-        catalog.matchMode
+        catalog.matchMode,
+        catalog.untaggedOnly
       )
     )
-  const filtering = catalog.activeTagIds.length > 0
+  const filtering = catalog.untaggedOnly || catalog.activeTagIds.length > 0
   const visibleItems = visibleIndexes.map((i) => items[i])
   const visibleCurrent = visibleIndexes.indexOf(currentIndex)
   const shuffleOn = settings.shuffle !== 'off'

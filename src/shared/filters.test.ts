@@ -14,7 +14,7 @@ const filters: FilterDef[] = [
   { id: 'f2', name: '나이', tags: [{ id: 'lady', name: '숙녀' }] },
   { id: 'f3', name: '빈 필터', tags: [] }
 ]
-const catalog: FilterCatalog = { version: 2, filters, activeTagIds: [], matchMode: 'grouped' }
+const catalog: FilterCatalog = { version: 2, filters, activeTagIds: [], matchMode: 'grouped', untaggedOnly: false }
 
 describe('matchesFilters', () => {
   it('켠 태그가 없으면 전부 통과', () => {
@@ -40,6 +40,11 @@ describe('matchesFilters', () => {
   })
   it('태그가 없는 영상은 켠 태그가 있으면 빠진다', () => {
     expect(matchesFilters([], filters, ['jp'], 'grouped')).toBe(false)
+  })
+  it('태그 없음만 보기', () => {
+    expect(matchesFilters([], filters, ['jp'], 'grouped', true)).toBe(true)
+    expect(matchesFilters(['jp'], filters, [], 'grouped', true)).toBe(false)
+    expect(matchesFilters(['gone'], filters, [], 'grouped', true)).toBe(true)
   })
 })
 

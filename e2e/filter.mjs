@@ -263,6 +263,15 @@ await sleep(300)
 s = await state()
 check('전체 → 목록 복구', s.items.length === 3, s)
 
+await page.locator('.filter-chip', { hasText: '태그 없음' }).click()
+await sleep(300)
+s = await state()
+check('태그 없음 → 태그 없는 영상만', s.items.length === 1 && s.items[0] === '다.mp4', s)
+await page.locator('.filter-chip', { hasText: '전체' }).click()
+await sleep(300)
+s = await state()
+check('태그 없음 다음 전체 → 목록 복구', s.items.length === 3, s)
+
 // 필터가 많으면 필터 패널 안에서 스크롤
 await page.click('.filter-slot .panel-header .text-btn:has-text("편집")')
 const editNames = () =>
