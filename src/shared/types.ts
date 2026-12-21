@@ -107,6 +107,8 @@ export function effectiveUpdateChannel(setting: UpdateChannel | null, version: s
   return setting ?? (version.includes('-') ? 'beta' : 'stable')
 }
 
+export type BookmarkSort = 'name' | 'time' | 'random'
+
 export interface Settings {
   volume: number
   muted: boolean
@@ -131,6 +133,12 @@ export interface Settings {
   updateChannel: UpdateChannel | null
   /** 책갈피 창: 지금 영상만 / 필터에 걸린 재생목록 영상의 책갈피 모두 */
   bookmarkScope: 'current' | 'filter'
+  /** 책갈피 정렬: 파일명, 영상 안 시간, 랜덤 */
+  bookmarkSort: BookmarkSort
+  /** 랜덤 정렬 때의 책갈피 id 순서 */
+  bookmarkRandomIds: string[]
+  /** 책갈피 썸네일 너비(px) */
+  bookmarkCardWidth: number
   /** 밑장빼기 동영상 경로. 없으면 null */
   deckVideo: string | null
   /** 밑장빼기 추가 지정 키 (KeyboardEvent.code). 기본 키(ESC 연타, 좌+우 클릭)는 항상 동작 */

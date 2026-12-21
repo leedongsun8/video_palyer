@@ -54,20 +54,23 @@ await sleep(300)
 check('현재 영상 책갈피만 보임', (await page.locator('.bookmark-card').count()) === 1, null)
 await page.click('.bookmark-scope button:has-text("전체 보기")')
 await sleep(800)
-const groups = await page.evaluate(() => [...document.querySelectorAll('.bookmark-group')].map((g) => g.dataset.name))
-check('전체 보기: 영상별로 묶어서 표시', groups.length === 2, groups)
-const stacked = await page.evaluate(() => {
-  const groups = [...document.querySelectorAll('.bookmark-group')]
-  if (groups.length < 2) return null
-  const a = groups[0].getBoundingClientRect()
-  const b = groups[1].getBoundingClientRect()
-  return { firstBottom: Math.round(a.bottom), secondTop: Math.round(b.top) }
-})
-check('전체 보기: 영상 묶음이 위에서 아래로', !!stacked && stacked.secondTop >= stacked.firstBottom - 1, stacked)
+const flat = await page.evaluate(() => ({
+  groups: document.querySelectorAll('.bookmark-group').length,
+  times: document.querySelectorAll('.bookmark-time').length,
+  paths: [...new Set([...document.querySelectorAll('.bookmark-card')].map((c) => c.dataset.path?.split(/[\\/]/).pop()))],
+  tops: [...document.querySelectorAll('.bookmark-card')].map((c) => Math.round(c.getBoundingClientRect().top))
+}))
+check('전체 보기: 파일명 구분 없이 가로로 나열', flat.groups === 0 && flat.times === 0 && flat.paths.length === 2 && new Set(flat.tops).size === 1, flat)
+await page.click('.bookmark-sort button:has-text("파일명")')
+await sleep(200)
+const byName = await page.evaluate(() => [...document.querySelectorAll('.bookmark-card')].map((c) => c.dataset.path?.split(/[\\/]/).pop()))
+check('전체 보기에서도 파일명순 정렬', byName.length === 2 && byName[0].localeCompare(byName[1], 'ko') <= 0, byName)
+await page.click('.bookmark-sort button:has-text("시간순")')
+await sleep(200)
 await page.screenshot({ path: '/tmp/bm-all.png' })
 const nowTitle = await title()
-const other = groups.find((g) => g !== nowTitle)
-await page.locator(`.bookmark-group[data-name="${other}"] .bookmark-jump`).click()
+const other = flat.paths.find((g) => g !== nowTitle)
+await page.locator(`.bookmark-card[data-path$="${other}"] .bookmark-jump`).click()
 await sleep(1500)
 check('다른 영상 책갈피를 누르면 그 영상으로 이동', (await title()) === other, { title: await title(), other })
 await page.click('.bookmark-scope button:has-text("현재 영상")')

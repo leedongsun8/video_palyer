@@ -1,6 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Bookmark } from '@shared/bookmarks'
+import type { BookmarkSort } from '@shared/types'
 import { formatTime } from '../lib/format'
+import { shuffled } from '../lib/shuffle'
 import { useThumbnails } from '../hooks/useThumbnails'
 import { useT } from '../lib/i18n'
 import { CloseIcon } from './Icons'
@@ -15,6 +17,11 @@ interface Props {
   bookmarks: Bookmark[]
   scope: BookmarkScope
   onScope: (scope: BookmarkScope) => void
+  sort: BookmarkSort
+  randomIds: string[]
+  cardWidth: number
+  onSort: (sort: BookmarkSort, randomIds?: string[]) => void
+  onCardWidth: (width: number) => void
   /** 모아보기 대상 영상(필터에 걸린 재생목록). scope가 filter일 때만 쓴다 */
   paths: string[]
   onJump: (time: number) => void
@@ -29,46 +36,69 @@ interface Props {
 
 const fileName = (p: string): string => p.split(/[\\/]/).pop() ?? p
 
-function Cards({
+interface CardItem {
+  path: string
+  bookmark: Bookmark
+}
+
+const CARD_MIN = 64
+const CARD_MAX = 240
+
+function clampWidth(width: number): number {
+  if (!Number.isFinite(width)) return 112
+  return Math.min(CARD_MAX, Math.max(CARD_MIN, Math.round(width)))
+}
+
+function sortCards(items: CardItem[], sort: BookmarkSort, randomIds: readonly string[]): CardItem[] {
+  const byName = (a: CardItem, b: CardItem): number => fileName(a.path).localeCompare(fileName(b.path), 'ko') || a.bookmark.time - b.bookmark.time
+  if (sort === 'name') return [...items].sort(byName)
+  if (sort === 'random') {
+    const rank = new Map(randomIds.map((id, i) => [id, i]))
+    return [...items].sort((a, b) => (rank.get(a.bookmark.id) ?? randomIds.length) - (rank.get(b.bookmark.id) ?? randomIds.length) || byName(a, b))
+  }
+  return [...items].sort((a, b) => a.bookmark.time - b.bookmark.time || byName(a, b))
+}
+
+function BookmarkCard({
   path,
-  bookmarks,
+  bookmark,
   onJump,
   onRemove
 }: {
   path: string
-  bookmarks: Bookmark[]
-  onJump: (time: number) => void
-  onRemove: (id: string) => void
+  bookmark: Bookmark
+  onJump: () => void
+  onRemove: () => void
 }) {
   const t = useT()
-  const thumbs = useThumbnails(path, bookmarks.map((b) => b.time))
+  const thumbs = useThumbnails(path, [bookmark.time])
+  const label = `${fileName(path)} ${formatTime(bookmark.time)}`
   return (
-    <>
-      {bookmarks.map((b) => (
-        <div key={b.id} className="bookmark-card" data-time={b.time.toFixed(1)} data-path={path}>
-          <button className="bookmark-jump" onClick={() => onJump(b.time)} title={t('bookmarkJump')}>
-            <span className="bookmark-thumb">
-              {thumbs[b.time] && <img src={thumbs[b.time]} alt="" draggable={false} />}
-            </span>
-            <span className="bookmark-time">{formatTime(b.time)}</span>
-          </button>
-          <button className="bookmark-remove" title={t('bookmarkRemove')} onClick={() => onRemove(b.id)}>
-            <CloseIcon size={11} />
-          </button>
-        </div>
-      ))}
-    </>
+    <div className="bookmark-card" data-time={bookmark.time.toFixed(1)} data-path={path} data-id={bookmark.id} title={label}>
+      <button className="bookmark-jump" onClick={onJump} title={label}>
+        <span className="bookmark-thumb">
+          {thumbs[bookmark.time] && <img src={thumbs[bookmark.time]} alt="" draggable={false} />}
+        </span>
+      </button>
+      <button className="bookmark-remove" title={t('bookmarkRemove')} onClick={onRemove}>
+        <CloseIcon size={11} />
+      </button>
+    </div>
   )
 }
 
-/** 아래 책갈피 영역. 지금 영상의 책갈피, 또는 필터에 걸린 영상들의 책갈피를 영상별로 모아 보여 준다 */
+/** 아래 책갈피 영역. 썸네일만 보여 주고, 파일명과 시간은 마우스를 올리면 나온다 */
 export function BookmarksPanel(props: Props) {
-  const { open, onToggleOpen, path, bookmarks, scope, onScope, paths, onJump, onJumpOther, onRemove, onRemoveOther, reload, resizer } = props
+  const { open, onToggleOpen, path, bookmarks, scope, onScope, sort, randomIds, cardWidth, onSort, onCardWidth, paths, onJump, onJumpOther, onRemove, onRemoveOther, reload, resizer } = props
   const t = useT()
   const [all, setAll] = useState<Record<string, Bookmark[]>>({})
   const pathsKey = paths.join('\n')
+  const slotRef = useRef<HTMLElement>(null)
+  const widthRef = useRef(cardWidth)
+  widthRef.current = cardWidth
+  const onCardWidthRef = useRef(onCardWidth)
+  onCardWidthRef.current = onCardWidth
 
-  // 모아보기: 대상 영상이나 지금 영상 책갈피가 바뀌면 다시 읽는다
   useEffect(() => {
     if (!open || scope !== 'filter') return
     let alive = true
@@ -78,17 +108,49 @@ export function BookmarksPanel(props: Props) {
     }
   }, [open, scope, pathsKey, bookmarks, reload])
 
-  const groups = scope === 'filter' ? paths.filter((p) => all[p]?.length) : []
-  const total = scope === 'filter' ? groups.reduce((n, p) => n + all[p].length, 0) : bookmarks.length
+  // Ctrl+휠은 썸네일 크기. React의 onWheel은 passive라 페이지 확대를 막지 못한다
+  useEffect(() => {
+    const slot = slotRef.current
+    if (!slot || !open) return
+    const onWheel = (e: WheelEvent): void => {
+      if (!e.ctrlKey) return
+      e.preventDefault()
+      const next = clampWidth(widthRef.current + (e.deltaY < 0 ? 12 : -12))
+      if (next !== widthRef.current) onCardWidthRef.current(next)
+    }
+    slot.addEventListener('wheel', onWheel, { passive: false })
+    return () => slot.removeEventListener('wheel', onWheel)
+  }, [open])
+
+  const items: CardItem[] =
+    scope === 'filter'
+      ? paths.flatMap((p) => (all[p] ?? []).map((bookmark) => ({ path: p, bookmark })))
+      : path
+        ? bookmarks.map((bookmark) => ({ path, bookmark }))
+        : []
+  const shown = sortCards(items, sort, randomIds)
+  const width = clampWidth(cardWidth)
+
+  const pickSort = (next: BookmarkSort): void => {
+    if (next !== 'random') {
+      onSort(next)
+      return
+    }
+    onSort('random', shuffled(items.map((item) => item.bookmark.id)))
+  }
 
   return (
-    <section className={`bookmarks-slot${open ? '' : ' collapsed'}`}>
+    <section
+      ref={slotRef}
+      className={`bookmarks-slot${open ? '' : ' collapsed'}`}
+      style={{ ['--bookmark-card-w' as string]: `${width}px` }}
+    >
       {open ? (
         <>
           <header className="panel-header" onDoubleClick={(e) => !(e.target as Element).closest('button, input') && onToggleOpen()} title={t('panelToggleHint')}>
             <span className="panel-title">
               {t('bookmarks')}
-              {total > 0 && <span className="bookmark-count">{total}</span>}
+              {shown.length > 0 && <span className="bookmark-count">{shown.length}</span>}
             </span>
             <span className="panel-header-actions">
               <span className="segmented bookmark-scope">
@@ -99,37 +161,38 @@ export function BookmarksPanel(props: Props) {
                   {t('bookmarkScopeFilter')}
                 </button>
               </span>
+              <span className="segmented bookmark-sort">
+                {(
+                  [
+                    ['name', 'bookmarkSortName'],
+                    ['time', 'bookmarkSortTime'],
+                    ['random', 'bookmarkSortRandom']
+                  ] as const
+                ).map(([id, key]) => (
+                  <button key={id} className={sort === id ? 'active' : ''} onClick={() => pickSort(id)}>
+                    {t(key)}
+                  </button>
+                ))}
+              </span>
               <button className="text-btn" onClick={onToggleOpen} title={t('panelHide')}>
                 {t('panelHide')}
               </button>
             </span>
           </header>
-          {scope === 'current' ? (
-            !path || bookmarks.length === 0 ? (
-              <div className="bookmarks-placeholder">{path ? t('bookmarksEmpty') : t('bookmarksNoVideo')}</div>
-            ) : (
-              <div className="bookmarks-list">
-                <Cards path={path} bookmarks={bookmarks} onJump={onJump} onRemove={onRemove} />
-              </div>
-            )
-          ) : groups.length === 0 ? (
-            <div className="bookmarks-placeholder">{t('bookmarksNoneInFilter')}</div>
+          {scope === 'current' && (!path || bookmarks.length === 0) ? (
+            <div className="bookmarks-placeholder">{path ? t('bookmarksEmpty') : t('bookmarksNoVideo')}</div>
+          ) : shown.length === 0 ? (
+            <div className="bookmarks-placeholder">{scope === 'filter' ? t('bookmarksNoneInFilter') : t('bookmarksEmpty')}</div>
           ) : (
-            <div className="bookmarks-list grouped">
-              {groups.map((p) => (
-                <div key={p} className="bookmark-group" data-name={fileName(p)}>
-                  <div className="bookmark-group-name" title={p}>
-                    {fileName(p)}
-                  </div>
-                  <div className="bookmark-group-cards">
-                    <Cards
-                      path={p}
-                      bookmarks={all[p]}
-                      onJump={(time) => (p === path ? onJump(time) : onJumpOther(p, time))}
-                      onRemove={(id) => (p === path ? onRemove(id) : onRemoveOther(p, id))}
-                    />
-                  </div>
-                </div>
+            <div className="bookmarks-list">
+              {shown.map((item) => (
+                <BookmarkCard
+                  key={item.bookmark.id}
+                  path={item.path}
+                  bookmark={item.bookmark}
+                  onJump={() => (item.path === path ? onJump(item.bookmark.time) : onJumpOther(item.path, item.bookmark.time))}
+                  onRemove={() => (item.path === path ? onRemove(item.bookmark.id) : onRemoveOther(item.path, item.bookmark.id))}
+                />
               ))}
             </div>
           )}
