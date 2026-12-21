@@ -6,7 +6,7 @@ import { protocol } from 'electron'
 import { MEDIA_SCHEME } from '@shared/ipc'
 import { decidePlaybackMode, parseFrameRate } from '@shared/formats'
 import type { MediaInfo, PlaybackMode } from '@shared/types'
-import { isHardwareEncoder, videoEncodeArgs } from '@shared/encoders'
+import { videoEncodeArgs } from '@shared/encoders'
 import type { PlaybackStats, VideoEncoder } from '@shared/types'
 import { currentEncoder, detectEncoder, fallBackToCpuEncoder } from './encoders'
 import { sampleCpuLoad } from './cpuLoad'
@@ -181,8 +181,8 @@ export function buildStreamArgs(
   encoder: VideoEncoder = 'libx264'
 ): string[] {
   const args = ['-hide_banner', '-loglevel', 'error', '-nostdin']
-  // 그래픽카드로 디코딩도 맡긴다(실패하면 ffmpeg가 CPU 디코딩으로 넘어감)
-  if (mode === 'transcode' && isHardwareEncoder(encoder)) args.push('-hwaccel', 'auto')
+  // 변환 재생의 디코딩은 CPU로 한다. -hwaccel auto는 MPEG-4 같은 코덱에서
+  // 이전 프레임과 현재 프레임이 겹친 화면을 만들 수 있다. 인코딩만 그래픽카드를 쓴다.
   if (start > 0) args.push('-ss', start.toFixed(3))
   args.push('-i', path, '-map', '0:V:0?', '-map', `0:a:${audio}?`, '-sn', '-dn')
   if (mode === 'remux') {
