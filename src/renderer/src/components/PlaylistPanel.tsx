@@ -1,8 +1,50 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { RepeatMode, ShuffleMode } from '@shared/types'
+import { formatTime } from '../lib/format'
 import { useT } from '../lib/i18n'
 import { CloseIcon, FolderOpenIcon, PlusIcon, RepeatIcon, ShuffleIcon } from './Icons'
 import { Menu, MenuDivider, MenuItem } from './Menu'
+
+/** 경로별 재생 시간(초). 한 번 읽으면 목록을 다시 열어도 다시 재지 않는다 */
+const durationCache = new Map<string, number>()
+
+/** 재생목록에 보이는 파일의 길이를 뒤에서 읽는다. 동시에 두 개만 잰다 */
+function useDurations(paths: string[]): Record<string, number> {
+  const [durations, setDurations] = useState<Record<string, number>>({})
+  const key = paths.join('\n')
+
+  useEffect(() => {
+    let alive = true
+    const list = key ? key.split('\n') : []
+    const known: Record<string, number> = {}
+    for (const path of list) {
+      const cached = durationCache.get(path)
+      if (cached !== undefined) known[path] = cached
+    }
+    setDurations(known)
+    const queue = list.filter((path) => !durationCache.has(path))
+    const worker = async (): Promise<void> => {
+      while (alive && queue.length) {
+        const path = queue.shift()
+        if (!path || durationCache.has(path)) continue
+        let duration = 0
+        try {
+          duration = (await window.api.probe(path)).duration
+        } catch {
+          duration = 0
+        }
+        durationCache.set(path, duration)
+        if (alive) setDurations((prev) => ({ ...prev, [path]: duration }))
+      }
+    }
+    void Promise.all([worker(), worker()])
+    return () => {
+      alive = false
+    }
+  }, [key])
+
+  return durations
+}
 
 export interface PlaylistItem {
   id: string
@@ -59,6 +101,7 @@ export function PlaylistPanel({
   const t = useT()
   const activeRef = useRef<HTMLLIElement>(null)
   const [context, setContext] = useState<{ id: string; x: number; y: number } | null>(null)
+  const durations = useDurations(items.map((it) => it.path))
 
   useEffect(() => {
     activeRef.current?.scrollIntoView({ block: 'nearest' })
@@ -144,6 +187,9 @@ export function PlaylistPanel({
             >
               <span className="playlist-index">{i + 1}</span>
               <span className="playlist-name">{item.name}</span>
+              {(durations[item.path] ?? 0) > 0 && (
+                <span className="playlist-duration">{formatTime(durations[item.path])}</span>
+              )}
               <button
                 className="playlist-remove"
                 title={t('remove')}

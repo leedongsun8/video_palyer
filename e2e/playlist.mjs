@@ -77,6 +77,12 @@ await setSettings({ language: 'ko', shuffle: 'unseen' })
 // 1. 안 본 것만: 폴더를 열면 랜덤으로 시작하고, 4개를 한 번씩 다 본다
 await openFolder()
 let s = await waitTitle(() => true)
+await page.waitForFunction(() => document.querySelectorAll('.playlist-duration').length === 4, null, { timeout: 15000 }).catch(() => undefined)
+const durations = await page.evaluate(() => [...document.querySelectorAll('.playlist-item')].map((row) => ({
+  name: row.querySelector('.playlist-name')?.textContent,
+  duration: row.querySelector('.playlist-duration')?.textContent
+})))
+check('재생목록 파일명 뒤에 영상 시간', durations.length === 4 && durations.every((row) => row.duration === '01:00'), durations)
 const order = [s.title]
 for (let i = 0; i < 3; i++) order.push((await next()).title)
 check('안 본 것만 → 4개를 겹치지 않고 한 번씩', new Set(order).size === 4, order)
