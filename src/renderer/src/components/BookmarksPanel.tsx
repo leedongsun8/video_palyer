@@ -24,7 +24,7 @@ export function BookmarksPanel({ open, onToggleOpen, path, bookmarks, onJump, on
     <section className={`bookmarks-slot${open ? '' : ' collapsed'}`}>
       {open ? (
         <>
-          <header className="panel-header">
+          <header className="panel-header" onDoubleClick={(e) => !(e.target as Element).closest('button, input') && onToggleOpen()} title={t('panelToggleHint')}>
             <span className="panel-title">
               {t('bookmarks')}
               {bookmarks.length > 0 && <span className="bookmark-count">{bookmarks.length}</span>}
@@ -59,7 +59,7 @@ export function BookmarksPanel({ open, onToggleOpen, path, bookmarks, onJump, on
           {resizer}
         </>
       ) : (
-        <button className="slot-reopen horizontal" onClick={onToggleOpen} title={t('bookmarks')}>
+        <button className="slot-reopen horizontal" onClick={onToggleOpen} title={t('panelToggleHint')}>
           {t('bookmarks')}
         </button>
       )}

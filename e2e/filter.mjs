@@ -68,11 +68,30 @@ const widths2 = await page.evaluate(() => {
   return { filterW: filter.width, stageW: stage.width, collapsed: document.querySelector('.filter-slot').classList.contains('collapsed') }
 })
 check(
-  '필터 접어도 너비·재생화면 크기 유지',
-  widths2.collapsed && Math.abs(widths2.filterW - widths.filterW) < 2 && Math.abs(widths2.stageW - widths.stageW) < 2,
+  '필터를 접으면 제목줄만 남고 재생 화면이 넓어짐',
+  widths2.collapsed && widths2.filterW <= 32 && widths2.stageW > widths.stageW + 100,
   { widths, widths2 }
 )
-await page.click('.slot-reopen.vertical')
+await page.dblclick('.filter-slot .slot-reopen')
+await sleep(200)
+check('접힌 제목줄 더블클릭으로 펴기', await page.evaluate(() => !document.querySelector('.filter-slot').classList.contains('collapsed')), null)
+await page.dblclick('.filter-slot .panel-header', { position: { x: 20, y: 10 } })
+await sleep(200)
+check('제목줄 더블클릭으로 접기', await page.evaluate(() => document.querySelector('.filter-slot').classList.contains('collapsed')), null)
+await page.click('.playlist-slot .text-btn:has-text("접기")')
+await page.click('.bookmarks-slot .text-btn:has-text("접기")')
+await sleep(200)
+const all = await page.evaluate(() => ({
+  f: document.querySelector('.filter-slot').getBoundingClientRect().width,
+  p: document.querySelector('.playlist-slot').getBoundingClientRect().width,
+  b: document.querySelector('.bookmarks-slot').getBoundingClientRect().height,
+  stage: document.querySelector('.stage').getBoundingClientRect().width
+}))
+check('셋 다 접으면 제목줄만 남음', all.f <= 32 && all.p <= 32 && all.b <= 32, all)
+await page.screenshot({ path: '/tmp/collapsed.png' })
+await page.click('.playlist-slot .slot-reopen')
+await page.click('.bookmarks-slot .slot-reopen')
+await page.click('.filter-slot .slot-reopen')
 await sleep(200)
 
 await openFolder()

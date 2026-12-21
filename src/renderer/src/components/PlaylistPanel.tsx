@@ -79,7 +79,7 @@ export function PlaylistPanel({
   if (!open) {
     return (
       <aside className="side-slot playlist-slot collapsed">
-        <button className="slot-reopen vertical" onClick={onToggleOpen} title={t('playlist')}>
+        <button className="slot-reopen vertical" onClick={onToggleOpen} title={t('panelToggleHint')}>
           <span>{t('playlist')}</span>
         </button>
       </aside>
@@ -88,7 +88,7 @@ export function PlaylistPanel({
 
   return (
     <aside className="side-slot playlist-slot playlist">
-      <header className="playlist-header">
+      <header className="playlist-header" onDoubleClick={(e) => !(e.target as Element).closest('button, input') && onToggleOpen?.()} title={t('panelToggleHint')}>
         <span className="playlist-title">
           {t('playlist')} <span className="playlist-count">{items.length}</span>
         </span>

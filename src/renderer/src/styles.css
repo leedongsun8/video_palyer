@@ -1656,3 +1656,19 @@ body.resizing-y * {
 .seek-freeze.on {
   visibility: visible;
 }
+
+/* ---------- 접은 창: 제목줄만 남기고 실제로 접는다 ---------- */
+.filter-slot.collapsed,
+.playlist-slot.collapsed {
+  width: 30px;
+  padding-top: 0;
+}
+
+.bookmarks-slot.collapsed {
+  height: 30px;
+}
+
+.panel-header,
+.playlist-header {
+  user-select: none;
+}

@@ -134,7 +134,7 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: 
     <aside className={`side-slot filter-slot${open ? '' : ' collapsed'}`}>
       {open ? (
         <>
-          <header className="panel-header">
+          <header className="panel-header" onDoubleClick={(e) => !(e.target as Element).closest('button, input') && onToggleOpen()} title={t('panelToggleHint')}>
             <span className="panel-title">{t('filters')}</span>
             <span className="panel-header-actions">
               <button
@@ -291,7 +291,7 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: 
           {resizer}
         </>
       ) : (
-        <button className="slot-reopen vertical" onClick={onToggleOpen} title={t('filters')}>
+        <button className="slot-reopen vertical" onClick={onToggleOpen} onDoubleClick={onToggleOpen} title={t('panelToggleHint')}>
           <span>{t('filters')}</span>
         </button>
       )}

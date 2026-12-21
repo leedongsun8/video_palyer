@@ -1,5 +1,6 @@
 import { existsSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { loadWindowState, trackWindowState } from './windowState'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
 import { IPC } from '@shared/ipc'
 import { isMediaPath, MEDIA_EXTENSIONS, SUBTITLE_EXTENSIONS } from '@shared/formats'
@@ -97,9 +98,9 @@ if (!app.requestSingleInstanceLock()) {
   app.on('will-quit', () => flushStoreSync())
 
   function createWindow(): BrowserWindow {
+    const savedWindow = loadWindowState()
     const win = new BrowserWindow({
-      width: 1280,
-      height: 760,
+      ...(savedWindow ? savedWindow.bounds : { width: 1280, height: 760 }),
       minWidth: 480,
       minHeight: 320,
       show: false,
@@ -116,7 +117,9 @@ if (!app.requestSingleInstanceLock()) {
       }
     })
 
+    if (savedWindow?.maximized) win.maximize()
     win.once('ready-to-show', () => win.show())
+    trackWindowState(win)
     win.on('minimize', lockNow)
     win.on('enter-full-screen', () => win.webContents.send(IPC.onFullscreenChange, true))
     win.on('leave-full-screen', () => win.webContents.send(IPC.onFullscreenChange, false))
