@@ -1058,7 +1058,7 @@ button:disabled {
 .bookmark-card {
   position: relative;
   flex: 0 0 auto;
-  width: 112px;
+  width: var(--bookmark-card-w, 112px);
 }
 
 .bookmark-jump {
@@ -1095,10 +1095,8 @@ button:disabled {
   border-color: var(--accent);
 }
 
-.bookmark-time {
-  font-size: 11.5px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
+.bookmark-sort {
+  margin-right: 6px;
 }
 
 .bookmark-remove {
@@ -1687,35 +1685,6 @@ body.resizing-y * {
   margin-right: 6px;
 }
 
-.bookmarks-list.grouped {
-  flex-direction: column;
-  flex-wrap: nowrap;
-  align-items: stretch;
-  gap: 10px;
-}
-
-.bookmark-group {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  width: 100%;
-}
-
-.bookmark-group-name {
-  font-size: 11px;
-  color: var(--text-dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.bookmark-group-cards {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 8px;
-}
 
 .deck-path {
   margin: 0 0 10px;

@@ -1069,8 +1069,8 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
     if (target.closest('.menu, .modal')) return
     e.preventDefault()
     const up = e.deltaY < 0
-    // 조작 막대 위나 Ctrl+휠, 확대할 영상이 없을 때는 볼륨
-    if (e.ctrlKey || target.closest('.controls') || !player.info?.videoCodec) {
+    // 재생 화면: 휠은 음량, Ctrl+휠은 확대. 조작 막대 위와 소리만 있는 파일은 항상 음량
+    if (!e.ctrlKey || target.closest('.controls') || !player.info?.videoCodec) {
       changeVolume(settingsRef.current.volume + (up ? 0.05 : -0.05), true)
       return
     }
@@ -1359,6 +1359,13 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
             onRemove={(id) => void removeBookmark(id)}
             scope={settings.bookmarkScope}
             onScope={(bookmarkScope) => updateSettings({ bookmarkScope })}
+            sort={settings.bookmarkSort}
+            randomIds={settings.bookmarkRandomIds}
+            cardWidth={settings.bookmarkCardWidth}
+            onSort={(bookmarkSort, bookmarkRandomIds) =>
+              updateSettings(bookmarkRandomIds ? { bookmarkSort, bookmarkRandomIds } : { bookmarkSort })
+            }
+            onCardWidth={(bookmarkCardWidth) => updateSettings({ bookmarkCardWidth })}
             paths={items.filter((it) => itemMatchesFilter(it.path)).map((it) => it.path)}
             onJumpOther={(path, time) => void jumpToOtherBookmark(path, time)}
             onRemoveOther={(path, id) =>

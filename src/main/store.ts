@@ -22,6 +22,9 @@ const DEFAULT_SETTINGS: Settings = {
   subtitleFontSize: 32,
   updateChannel: null,
   bookmarkScope: 'current',
+  bookmarkSort: 'time',
+  bookmarkRandomIds: [],
+  bookmarkCardWidth: 112,
   deckVideo: null,
   deckKey: null
 }
