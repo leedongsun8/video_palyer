@@ -4,7 +4,7 @@ import { loadWindowState, trackWindowState } from './windowState'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
 import { IPC } from '@shared/ipc'
 import { isMediaPath, MEDIA_EXTENSIONS, SUBTITLE_EXTENSIONS } from '@shared/formats'
-import type { FilterCatalog, LockStatus, PasswordResult, SavedPlaylist, Settings } from '@shared/types'
+import type { DeckState,  FilterCatalog, LockStatus, PasswordResult, SavedPlaylist, Settings } from '@shared/types'
 import { getMediaInfo, getPlaybackStats, handleMediaProtocol, killActiveStream, registerMediaScheme } from './media'
 import { detectEncoder, setGpuEnabled } from './encoders'
 import { getThumbnail } from './thumbnails'
@@ -18,6 +18,8 @@ import {
   getPlaylist,
   getSeen,
   getSettings,
+  getDeckState,
+  setDeckState,
   initStore,
   markSeen,
   savePlaylist,
@@ -26,7 +28,7 @@ import {
   setSettings
 } from './store'
 import { assignVideoTags, getTagsForPath, syncTagsForPaths } from './tags'
-import { addBookmark, getBookmarks, removeBookmark } from './bookmarks'
+import { addBookmark, getBookmarks, getBookmarksForPaths, removeBookmark } from './bookmarks'
 import { exportBackup, importBackup, openBackupFolder, runAutoBackup } from './backup'
 import { isLockEnabled, MIN_PASSWORD_LENGTH, removePassword, savePassword, verifyPassword } from './lock'
 import { expandPaths } from './expandPaths'
@@ -200,6 +202,9 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle(IPC.getBookmarks, (_e, path: string) => getBookmarks(path))
     ipcMain.handle(IPC.addBookmark, (_e, path: string, time: number) => addBookmark(path, time))
     ipcMain.handle(IPC.removeBookmark, (_e, path: string, id: string) => removeBookmark(path, id))
+    ipcMain.handle(IPC.getBookmarksMany, (_e, paths: string[]) => getBookmarksForPaths(paths))
+    ipcMain.handle(IPC.getDeckState, () => getDeckState())
+    ipcMain.handle(IPC.setDeckState, (_e, state: DeckState) => setDeckState(state))
     ipcMain.handle(IPC.getVideoTags, (_e, path: string) => getTagsForPath(path))
     ipcMain.handle(IPC.setVideoTags, (_e, path: string, tagIds: string[]) => assignVideoTags(path, tagIds))
     ipcMain.handle(IPC.getSeen, (_e, paths: string[]) => getSeen(paths))

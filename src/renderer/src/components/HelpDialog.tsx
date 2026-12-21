@@ -11,6 +11,7 @@ const SHORTCUTS: [string, TKey][] = [
   ['M', 'kMute'],
   ['F / Enter', 'kFullscreen'],
   ['Esc', 'kMinimize'],
+  ['Esc Esc', 'kDeck'],
   ['[ / ]', 'kSpeed'],
   ['Backspace', 'kSpeedReset'],
   ['PageUp / PageDown', 'kPrevNext'],
@@ -30,6 +31,7 @@ const MOUSE: [TKey, TKey][] = [
   ['mWheel', 'kZoom'],
   ['mCtrlWheel', 'kVolume'],
   ['mMiddleClick', 'kZoomReset'],
+  ['mLeftRight', 'mDeck'],
   ['mDrag', 'kMoveWindow'],
   ['mDragZoomed', 'kPanZoomed']
 ]

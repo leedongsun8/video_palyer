@@ -60,6 +60,7 @@ interface Props {
   onOpenSubtitleFile: () => void
   onSettings: (patch: Partial<Settings>) => void
   onShowHelp: () => void
+  onDeckSetup: () => void
   bookmarks: number[]
   onAddBookmark: (time: number) => void
   lockEnabled: boolean
@@ -382,6 +383,12 @@ export function Controls(props: Props) {
                       </button>
                     ))}
                   </div>
+                </div>
+                <div className="menu-row">
+                  <span>{t('deckVideo')}</span>
+                  <button className="text-btn" onClick={props.onDeckSetup}>
+                    {t('deckSetup')}
+                  </button>
                 </div>
                 <div className="menu-row">
                   <span>{t('updateChannel')}</span>

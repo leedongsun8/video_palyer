@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pickShuffle } from './shuffle'
+import { drawBag, pickShuffle, shuffled } from './shuffle'
 
 const all = [0, 1, 2, 3, 4]
 
@@ -47,5 +47,34 @@ describe('pickShuffle', () => {
   it('can be limited to newly added items', () => {
     const p = pickShuffle([3, 4], () => false, -1, 'unseen', () => 0.99)!
     expect(p.index).toBe(4)
+  })
+})
+
+
+describe('drawBag', () => {
+  it('한 바퀴 동안 같은 영상이 다시 나오지 않는다', () => {
+    const pool = [0, 1, 2, 3]
+    let current = 0
+    let bag: number[] = []
+    const seen = [current]
+    for (let n = 0; n < 3; n++) {
+      const drawn = drawBag(bag, pool, current, () => 0.3)!
+      expect(seen).not.toContain(drawn.next)
+      seen.push(drawn.next)
+      bag = drawn.bag
+      current = drawn.next
+    }
+    expect([...seen].sort()).toEqual(pool)
+    const again = drawBag(bag, pool, current, () => 0.7)!
+    expect(again.next).not.toBe(current)
+  })
+})
+
+describe('shuffled', () => {
+  it('같은 항목을 모두 한 번씩 담는다', () => {
+    const src = [1, 2, 3, 4, 5, 6, 7, 8]
+    const out = shuffled(src, () => 0.42)
+    expect([...out].sort((a, b) => a - b)).toEqual(src)
+    expect(src).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
   })
 })
