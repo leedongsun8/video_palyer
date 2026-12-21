@@ -50,7 +50,7 @@ src/renderer/src/components/           Controls, SeekBar, Menu, PlaylistPanel, H
 | --- | --- | --- |
 | `direct` | Chromium이 컨테이너·코덱을 모두 지원 (MP4/H.264/AAC, WebM, MP3 …) | `vp-media://direct/?path=` 가 파일을 Range 요청으로 제공 |
 | `remux` | 영상 코덱은 지원하지만 음성/컨테이너가 안 됨 (MKV+AC3/DTS 등) | FFmpeg가 영상은 복사, 음성은 AAC로 바꿔 fragmented MP4로 스트리밍 |
-| `transcode` | 영상 코덱부터 미지원 (MPEG-4 Part 2, WMV, VC-1 …) | FFmpeg가 H.264(최대 1080p)로 실시간 인코딩 |
+| `transcode` | 영상 코덱부터 미지원 (MPEG-4 Part 2, WMV, VC-1 …) | FFmpeg가 CPU로 디코딩하고 H.264(최대 1080p)로 실시간 인코딩. 인코딩은 그래픽카드가 되면 NVENC/QSV/AMF |
 
 - 스트림 방식에서는 `<video>`의 시간이 0부터 시작한다. 실제 위치 = `start + video.currentTime`. 이미 받아둔 구간 밖으로 탐색하면 `start`를 바꿔 스트림을 새로 연다 (`usePlayer.seek`).
 - 재생 중 오류가 나거나 영상 크기가 0이면(코덱 미지원) `fallbackMode`로 다음 방식을 시도한다. HEVC는 하드웨어 디코더가 있으면 direct, 없으면 transcode로 넘어간다.
