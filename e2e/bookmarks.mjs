@@ -67,6 +67,60 @@ check('같은 근처는 중복 추가 안 함', (await cards()).length === 2, aw
 await page.waitForFunction(() => !!document.querySelector('.bookmark-thumb img'), null, { timeout: 10000 }).catch(() => undefined)
 check('책갈피에 미리보기 그림', (await page.locator('.bookmark-thumb img').count()) >= 1, null)
 
+// 4b) 책갈피가 많으면 다음 줄로 넘어가고 위아래로 스크롤. 창을 키우면 여러 줄이 보임
+const openedPath = video
+for (let t = 2; t <= 40; t += 2) await page.evaluate(([p, time]) => window.api.addBookmark(p, time), [openedPath, t])
+await page.evaluate(() => window.api.setSettings({ bookmarksHeight: 120 }))
+await page.reload()
+await page.waitForSelector('.bookmark-card')
+await sleep(400)
+const layout = await page.evaluate(() => {
+  const list = document.querySelector('.bookmarks-list')
+  const cards = [...document.querySelectorAll('.bookmark-card')]
+  const tops = cards.map((c) => Math.round(c.getBoundingClientRect().top))
+  return {
+    count: cards.length,
+    rows: new Set(tops).size,
+    overflowY: getComputedStyle(list).overflowY,
+    canScroll: list.scrollHeight > list.clientHeight + 4,
+    scrollLeft: list.scrollLeft,
+    cardW: Math.round(cards[0].getBoundingClientRect().width)
+  }
+})
+check('책갈피가 많으면 다음 줄로 넘어감', layout.count >= 15 && layout.rows >= 2, layout)
+check('책갈피 목록은 위아래로 스크롤', layout.overflowY === 'auto' && layout.canScroll && layout.scrollLeft === 0, layout)
+check('책갈피 카드 크기는 고정', layout.cardW === 112, layout)
+await page.evaluate(() => {
+  const list = document.querySelector('.bookmarks-list')
+  list.scrollTop = list.scrollHeight
+})
+const scrolled = await page.evaluate(() => document.querySelector('.bookmarks-list').scrollTop)
+check('책갈피 목록을 아래로 스크롤', scrolled > 0, scrolled)
+await page.evaluate(() => window.api.setSettings({ bookmarksHeight: 280 }))
+await page.reload()
+await page.waitForSelector('.bookmark-card')
+await sleep(400)
+const tall = await page.evaluate(() => {
+  const list = document.querySelector('.bookmarks-list')
+  const listTop = list.getBoundingClientRect().top
+  const listBottom = list.getBoundingClientRect().bottom
+  const visibleTops = [...document.querySelectorAll('.bookmark-card')]
+    .map((c) => c.getBoundingClientRect())
+    .filter((r) => r.bottom > listTop && r.top < listBottom)
+    .map((r) => Math.round(r.top))
+  return { rows: new Set(visibleTops).size, height: Math.round(list.getBoundingClientRect().height) }
+})
+check('책갈피 창을 키우면 여러 줄이 보임', tall.rows >= 2, tall)
+const kept = await page.evaluate(async (p) => {
+  const list = await window.api.getBookmarks(p)
+  for (const b of list.slice(2)) await window.api.removeBookmark(p, b.id)
+  await window.api.setSettings({ bookmarksHeight: 120 })
+  return (await window.api.getBookmarks(p)).length
+}, openedPath)
+await page.reload()
+await page.waitForSelector('.bookmark-card')
+check('배치 확인 뒤 책갈피를 원래 개수로', kept === 2 && (await page.locator('.bookmark-card').count()) === 2, kept)
+
 // 5) 눌러서 그 위치로 이동
 const second = await page.locator('.bookmark-card').nth(1).getAttribute('data-time')
 await page.locator('.bookmark-card').nth(0).locator('.bookmark-jump').click()
