@@ -4,7 +4,8 @@ export const EMPTY_CATALOG: FilterCatalog = {
   version: 2,
   filters: [],
   activeTagIds: [],
-  matchMode: 'grouped'
+  matchMode: 'grouped',
+  untaggedOnly: false
 }
 
 export function newId(prefix: string): string {
@@ -19,9 +20,11 @@ export function matchesFilters(
   videoTagIds: readonly string[],
   filters: readonly FilterDef[],
   activeTagIds: readonly string[],
-  mode: FilterMatchMode
+  mode: FilterMatchMode,
+  untaggedOnly = false
 ): boolean {
   const known = new Set(filters.flatMap((f) => f.tags.map((t) => t.id)))
+  if (untaggedOnly) return videoTagIds.every((id) => !known.has(id))
   const active = activeTagIds.filter((id) => known.has(id))
   if (active.length === 0) return true
   const have = new Set(videoTagIds)

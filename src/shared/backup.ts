@@ -47,7 +47,8 @@ export function parseBackup(text: string): { catalog: FilterCatalog; tags: Recor
     activeTagIds: active,
     matchMode: MODES.includes(data.catalog.matchMode as FilterMatchMode)
       ? (data.catalog.matchMode as FilterMatchMode)
-      : 'grouped'
+      : 'grouped',
+    untaggedOnly: data.catalog.untaggedOnly === true
   }
   const tags: Record<string, string[]> = {}
   for (const [fp, ids] of Object.entries(data.tags)) {

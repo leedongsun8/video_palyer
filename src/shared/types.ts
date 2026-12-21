@@ -95,6 +95,8 @@ export interface FilterCatalog {
   /** 필터 패널에서 켜 둔 태그 */
   activeTagIds: string[]
   matchMode: FilterMatchMode
+  /** 켜면 태그가 하나도 없는 영상만 본다 */
+  untaggedOnly: boolean
 }
 
 /** 영상 경로(키) → 붙인 태그 id */

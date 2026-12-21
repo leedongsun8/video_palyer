@@ -34,6 +34,7 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: 
   const toggleTag = (id: string): void =>
     onChange({
       ...catalog,
+      untaggedOnly: false,
       activeTagIds: activeTagIds.includes(id) ? activeTagIds.filter((x) => x !== id) : [...activeTagIds, id]
     })
 
@@ -153,10 +154,17 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: 
           <div className="filter-body">
             <div className="filter-top">
               <button
-                className={`filter-chip${activeTagIds.length === 0 ? ' active' : ''}`}
-                onClick={() => onChange({ ...catalog, activeTagIds: [] })}
+                className={`filter-chip${!catalog.untaggedOnly && activeTagIds.length === 0 ? ' active' : ''}`}
+                onClick={() => onChange({ ...catalog, untaggedOnly: false, activeTagIds: [] })}
               >
                 {t('filterAll')}
+              </button>
+              <button
+                className={`filter-chip${catalog.untaggedOnly ? ' active' : ''}`}
+                onClick={() => onChange({ ...catalog, untaggedOnly: true, activeTagIds: [] })}
+                title={t('filterUntaggedHint')}
+              >
+                {t('filterUntagged')}
               </button>
               <div className="segmented filter-mode">
                 {MODES.map((m) => (
