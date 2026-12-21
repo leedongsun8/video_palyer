@@ -80,7 +80,13 @@ export function SeekBar({ currentTime, duration, bufferedEnd, onSeek, preview, b
       onPointerLeave={onPointerLeave}
       onContextMenu={(e) => {
         e.preventDefault()
-        if (duration > 0 && onAddBookmark) onAddBookmark(timeAt(e.clientX).time)
+        if (duration <= 0 || !onAddBookmark) return
+        const time = timeAt(e.clientX).time
+        // 오른쪽을 누른 직후 왼쪽이 겹치면 밑장빼기이므로 책갈피를 넣지 않는다
+        window.setTimeout(() => {
+          if (document.documentElement.dataset.deckChord === '1') return
+          onAddBookmark(time)
+        }, 280)
       }}
     >
       <div className="seekbar-track">

@@ -140,6 +140,81 @@ await page.keyboard.press('F8')
 await sleep(1200)
 check('추가 지정 키 다시 → 복귀', (await title()) !== '밑장.mp4', await title())
 
+// 좌+우를 같이 누르면 우클릭 메뉴가 나오지 않고, 오른쪽만 누르면 나온다
+const stage2 = await page.locator('.stage').boundingBox()
+const mid = { x: stage2.x + stage2.width / 2, y: stage2.y + stage2.height / 2 - 60 }
+await page.mouse.move(mid.x, mid.y)
+await page.mouse.down({ button: 'right' })
+await page.mouse.down({ button: 'left' })
+await page.mouse.up({ button: 'left' })
+await page.mouse.up({ button: 'right' })
+await sleep(500)
+check('우+좌로 밑장빼기해도 우클릭 메뉴 없음', (await title()) === '밑장.mp4' && (await page.locator('.menu').count()) === 0, { title: await title(), menus: await page.locator('.menu').count() })
+await page.mouse.down({ button: 'left' })
+await page.mouse.down({ button: 'right' })
+await page.mouse.up({ button: 'right' })
+await page.mouse.up({ button: 'left' })
+await sleep(500)
+check('좌+우로 돌아와도 우클릭 메뉴 없음', (await title()) !== '밑장.mp4' && (await page.locator('.menu').count()) === 0, { title: await title(), menus: await page.locator('.menu').count() })
+await page.mouse.click(mid.x, mid.y, { button: 'right' })
+await sleep(450)
+check('오른쪽만 누르면 우클릭 메뉴', (await page.locator('.menu').count()) === 1, await page.locator('.menu').count())
+await page.mouse.click(mid.x, mid.y)
+await sleep(300)
+
+const markPath = await page.evaluate(() => document.querySelector('.playlist-item.active, .playlist-item')?.getAttribute('title') || '')
+const marksBefore = await page.evaluate(async () => {
+  const paths = (await window.api.getPlaylist()).paths
+  const current = (await window.api.getPlaylist()).current
+  const path = paths[current]
+  return { path, count: path ? (await window.api.getBookmarks(path)).length : -1 }
+})
+const bar = await page.locator('.seekbar').boundingBox()
+await page.mouse.move(bar.x + bar.width * 0.4, bar.y + bar.height / 2)
+await page.mouse.down({ button: 'left' })
+await page.mouse.down({ button: 'right' })
+await page.mouse.up({ button: 'right' })
+await page.mouse.up({ button: 'left' })
+await sleep(600)
+if ((await title()) === '밑장.mp4') {
+  await page.keyboard.press('F8')
+  await sleep(800)
+}
+const marksAfter = marksBefore.path ? await page.evaluate((p) => window.api.getBookmarks(p).then((list) => list.length), marksBefore.path) : -1
+check('진행바에서 좌+우를 눌러도 책갈피가 늘지 않음', marksBefore.count >= 0 && marksAfter === marksBefore.count, { marksBefore, marksAfter, markPath, title: await title() })
+
+// 밑장빼기 전체화면에서는 가장자리 창이 나오지 않음
+await page.keyboard.press('f')
+await sleep(600)
+await page.mouse.move(2, 200)
+await sleep(400)
+check('전체화면 왼쪽 끝 → 필터 창', (await page.locator('.filter-slot').count()) === 1, await page.locator('.filter-slot').count())
+await page.mouse.move(400, 200)
+await sleep(300)
+await page.keyboard.press('F8')
+await sleep(1000)
+await page.mouse.move(2, 200)
+await sleep(400)
+await page.mouse.move((await page.evaluate(() => window.innerWidth)) - 2, 200)
+await sleep(400)
+await page.mouse.move(400, (await page.evaluate(() => window.innerHeight)) - 2)
+await sleep(400)
+const edgeHidden = await page.evaluate(() => ({
+  filter: document.querySelectorAll('.filter-slot').length,
+  playlist: document.querySelectorAll('.playlist-slot').length,
+  bookmarks: document.querySelectorAll('.bookmarks-slot').length
+}))
+check('밑장빼기 전체화면에서는 가장자리 창이 안 나옴', edgeHidden.filter + edgeHidden.playlist + edgeHidden.bookmarks === 0, edgeHidden)
+await page.keyboard.press('F8')
+await sleep(1000)
+await page.mouse.move(400, 200)
+await sleep(200)
+await page.mouse.move(2, 200)
+await sleep(400)
+check('밑장빼기에서 나오면 가장자리 창이 다시 나옴', (await page.locator('.filter-slot').count()) === 1, await page.locator('.filter-slot').count())
+await page.keyboard.press('f')
+await sleep(500)
+
 // 영상 미지정이면 최소화(잠금)
 await page.evaluate(() => window.api.setSettings({ deckVideo: null }))
 await page.reload()

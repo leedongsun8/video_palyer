@@ -51,7 +51,7 @@ check('진행바에 책갈피 표시', (await page.locator('.seekbar-bookmark').
 // 2) 진행바 우클릭으로 그 위치에 추가
 const bar = await page.locator('.seekbar').boundingBox()
 await page.mouse.click(bar.x + bar.width * 0.75, bar.y + bar.height / 2, { button: 'right' })
-await sleep(400)
+await sleep(600)
 list = await cards()
 check('진행바 우클릭으로 책갈피 추가', list.length === 2, list)
 
