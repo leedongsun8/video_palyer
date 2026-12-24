@@ -88,6 +88,6 @@ npm run build && npm run test:e2e   # Linux에서는 화면이 없으면 xvfb-ru
 - 정식: `npm version patch|minor|major` → `git push --follow-tags` → `release.yml`이 Windows 설치 파일을 GitHub Releases에 올린다.
 - 테스트: 모든 브랜치 push마다 `beta.yml`이 `<다음 patch>-beta.<실행 번호>` 버전을 pre-release로 올린다(최근 10개 유지). 사용자는 이걸로 수정 사항을 확인하므로, 작업을 push하면 테스트 버전이 만들어진다는 점을 기억한다.
 - 업데이트 채널(`Settings.updateChannel`): 정식은 최신 정식 Release만, 테스트는 pre-release 포함 가장 최근 것을 받는다. 설정하지 않았으면 설치된 버전이 테스트 버전일 때 테스트 채널(`effectiveUpdateChannel`).
-- 앱은 시작 3초 후 업데이트를 확인하고, 내려받은 업데이트는 종료할 때(또는 "지금 재시작하여 설치") 설치한다.
+- 앱은 시작 3초 후 업데이트를 확인하고, 그 뒤로도 2분마다 최신 버전을 다시 본다. 이미 받아 둔 버전보다 새 버전이 있으면 그걸 받는다. "지금 재시작하여 설치"를 누르면 설치 직전에 한 번 더 최신을 확인하고, 내려받은 업데이트는 종료할 때도 설치한다.
 - 설치 파일 이름에 공백을 넣지 않는다 (GitHub가 업로드 시 바꿔서 업데이트 링크가 깨진다).
 - 코드 서명은 하지 않는다(개인용). 서명하려면 `electron-builder.yml`의 `win`에 인증서 설정을 추가한다.
