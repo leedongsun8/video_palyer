@@ -1253,12 +1253,20 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
               </div>
             )}
 
-            {updateStatus.state === 'downloaded' && (
+            {(updateStatus.state === 'downloaded' || updateStatus.state === 'downloading' || updateStatus.state === 'available') && (
               <div className="toast update-toast" onClick={(e) => e.stopPropagation()}>
-                <span>{t('updateReady', { version: updateStatus.version })}</span>
-                <button className="text-btn primary" onClick={() => void window.api.installUpdate()}>
-                  {t('updateInstall')}
-                </button>
+                <span>
+                  {updateStatus.state === 'downloaded'
+                    ? t('updateReady', { version: updateStatus.version })
+                    : updateStatus.state === 'downloading'
+                      ? t('updateDownloading', { percent: Math.round(updateStatus.percent) })
+                      : t('updateAvailable', { version: updateStatus.version })}
+                </span>
+                {updateStatus.state === 'downloaded' && (
+                  <button className="text-btn primary" onClick={() => void window.api.installUpdate()}>
+                    {t('updateInstall')}
+                  </button>
+                )}
               </div>
             )}
 

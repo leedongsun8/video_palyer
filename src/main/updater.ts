@@ -3,15 +3,27 @@ import electronUpdater from 'electron-updater'
 import { IPC } from '@shared/ipc'
 import { effectiveUpdateChannel, type UpdateChannel, type UpdateStatus } from '@shared/types'
 import { getSettings } from './store'
+import { reduceUpdateStatus, type UpdateEvent } from './updateNotice'
 
 const { autoUpdater } = electronUpdater
 
+/** 알림이 떠 있는 동안 더 새 버전이 나왔는지 다시 보는 간격 */
+const RECHECK_MS = 2 * 60 * 1000
+
 let window: BrowserWindow | null = null
 let status: UpdateStatus = { state: 'idle' }
+let downloadedVersion: string | null = null
+let checkPromise: Promise<UpdateStatus> | null = null
 
 function emit(next: UpdateStatus): void {
   status = next
   window?.webContents.send(IPC.onUpdateStatus, status)
+}
+
+function apply(event: UpdateEvent): void {
+  const next = reduceUpdateStatus(status, downloadedVersion, event)
+  downloadedVersion = next.downloadedVersion
+  emit(next.status)
 }
 
 /**
@@ -23,6 +35,7 @@ function emit(next: UpdateStatus): void {
 export function applyUpdateChannel(setting: UpdateChannel | null): void {
   autoUpdater.allowPrerelease = effectiveUpdateChannel(setting, app.getVersion()) === 'beta'
   autoUpdater.allowDowngrade = false
+  apply({ type: 'reset' })
 }
 
 /** 개발 모드(패키징 전)에서는 동작하지 않는다 */
@@ -36,30 +49,37 @@ export function initUpdater(win: BrowserWindow): void {
   autoUpdater.autoInstallOnAppQuit = true
   applyUpdateChannel(getSettings().updateChannel)
 
-  autoUpdater.on('checking-for-update', () => emit({ state: 'checking' }))
-  autoUpdater.on('update-available', (info) => emit({ state: 'available', version: info.version }))
-  autoUpdater.on('update-not-available', () => emit({ state: 'not-available' }))
-  autoUpdater.on('download-progress', (p) => emit({ state: 'downloading', percent: p.percent }))
-  autoUpdater.on('update-downloaded', (info) =>
-    emit({ state: 'downloaded', version: info.version })
-  )
-  autoUpdater.on('error', (err) => emit({ state: 'error', message: err.message }))
+  autoUpdater.on('checking-for-update', () => apply({ type: 'checking' }))
+  autoUpdater.on('update-available', (info) => apply({ type: 'available', version: info.version }))
+  autoUpdater.on('update-not-available', () => apply({ type: 'not-available' }))
+  autoUpdater.on('download-progress', (p) => apply({ type: 'downloading', percent: p.percent }))
+  autoUpdater.on('update-downloaded', (info) => apply({ type: 'downloaded', version: info.version }))
+  autoUpdater.on('error', (err) => apply({ type: 'error', message: err.message }))
 
   setTimeout(() => void checkForUpdates(), 3000)
+  setInterval(() => void checkForUpdates(), RECHECK_MS)
 }
 
-export async function checkForUpdates(): Promise<UpdateStatus> {
-  if (!app.isPackaged) return { state: 'disabled' }
-  // 이미 받아둔 업데이트가 있으면 다시 확인하지 않는다
-  if (status.state === 'downloaded' || status.state === 'downloading') return status
+async function doCheck(): Promise<UpdateStatus> {
   try {
-    await autoUpdater.checkForUpdates()
+    const result = await autoUpdater.checkForUpdates()
+    if (result?.downloadPromise) await result.downloadPromise
   } catch (e) {
-    emit({ state: 'error', message: e instanceof Error ? e.message : String(e) })
+    apply({ type: 'error', message: e instanceof Error ? e.message : String(e) })
   }
   return status
 }
 
-export function installUpdate(): void {
+export function checkForUpdates(): Promise<UpdateStatus> {
+  if (!app.isPackaged) return Promise.resolve({ state: 'disabled' })
+  checkPromise ??= doCheck().finally(() => {
+    checkPromise = null
+  })
+  return checkPromise
+}
+
+/** 설치하기 전에 최신 버전을 다시 확인하고, 더 새 버전이 있으면 그걸 받은 뒤 설치한다 */
+export async function installUpdate(): Promise<void> {
+  await checkForUpdates()
   if (status.state === 'downloaded') autoUpdater.quitAndInstall()
 }
