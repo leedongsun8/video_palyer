@@ -1305,6 +1305,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
               onToggleOpen={() => (fullscreen ? setEdgePanel(null) : updateSettings({ playlistOpen: !settings.playlistOpen }))}
               items={visibleItems}
               currentIndex={visibleCurrent}
+              hiddenNowPlaying={visibleCurrent < 0 && currentIndex >= 0 ? items[currentIndex]?.name : null}
               emptyMessage={
                 filtering && items.length > 0 ? t('playlistFilteredEmpty') : undefined
               }

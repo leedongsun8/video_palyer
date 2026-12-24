@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { RepeatMode, ShuffleMode } from '@shared/types'
 import { formatTime } from '../lib/format'
 import { useT } from '../lib/i18n'
-import { CloseIcon, FolderOpenIcon, PlusIcon, RepeatIcon, ShuffleIcon } from './Icons'
+import { CloseIcon, FolderOpenIcon, PlayIcon, PlusIcon, RepeatIcon, ShuffleIcon } from './Icons'
 import { Menu, MenuDivider, MenuItem } from './Menu'
 
 /** 경로별 재생 시간(초). 한 번 읽으면 목록을 다시 열어도 다시 재지 않는다 */
@@ -57,6 +57,8 @@ export interface PlaylistItem {
 interface Props {
   items: PlaylistItem[]
   currentIndex: number
+  /** 필터 때문에 목록에서 빠진, 지금 재생 중인 파일명 */
+  hiddenNowPlaying?: string | null
   repeat: RepeatMode
   shuffle: ShuffleMode
   /** 고른 필터에 맞는 영상이 없을 때 안내 */
@@ -81,6 +83,7 @@ const CONTEXT_MENU_HEIGHT = 280
 export function PlaylistPanel({
   items,
   currentIndex,
+  hiddenNowPlaying,
   repeat,
   shuffle,
   emptyMessage,
@@ -167,6 +170,15 @@ export function PlaylistPanel({
           )}
         </div>
       </header>
+      {hiddenNowPlaying && (
+        <div className="playlist-now" title={hiddenNowPlaying}>
+          <span className="playlist-now-icon">
+            <PlayIcon />
+          </span>
+          <span className="playlist-now-label">{t('playlistNowPlaying')}</span>
+          <span className="playlist-now-name">{hiddenNowPlaying}</span>
+        </div>
+      )}
       {items.length === 0 ? (
         <div className="playlist-empty">{emptyMessage ?? t('playlistEmpty')}</div>
       ) : (
@@ -185,7 +197,15 @@ export function PlaylistPanel({
               }}
               title={item.path}
             >
-              <span className="playlist-index">{i + 1}</span>
+              <span className="playlist-index">
+                {i === currentIndex ? (
+                  <span className="playlist-now-icon" title={t('playlistNowPlaying')}>
+                    <PlayIcon />
+                  </span>
+                ) : (
+                  i + 1
+                )}
+              </span>
               <span className="playlist-name">{item.name}</span>
               {(durations[item.path] ?? 0) > 0 && (
                 <span className="playlist-duration">{formatTime(durations[item.path])}</span>

@@ -83,6 +83,21 @@ const durations = await page.evaluate(() => [...document.querySelectorAll('.play
   duration: row.querySelector('.playlist-duration')?.textContent
 })))
 check('재생목록 파일명 뒤에 영상 시간', durations.length === 4 && durations.every((row) => row.duration === '01:00'), durations)
+const nowPlaying = await page.evaluate(() => {
+  const active = document.querySelector('.playlist-item.active')
+  const others = [...document.querySelectorAll('.playlist-item:not(.active)')]
+  return {
+    name: active?.querySelector('.playlist-name')?.textContent ?? null,
+    icon: !!active?.querySelector('.playlist-now-icon'),
+    bg: active ? getComputedStyle(active).backgroundColor : null,
+    otherIcons: others.filter((row) => row.querySelector('.playlist-now-icon')).length
+  }
+})
+check(
+  '재생 중인 줄에 재생 표시와 진한 배경',
+  nowPlaying.name === (await state()).title && nowPlaying.icon && nowPlaying.otherIcons === 0 && nowPlaying.bg !== 'rgba(0, 0, 0, 0)',
+  nowPlaying
+)
 const order = [s.title]
 for (let i = 0; i < 3; i++) order.push((await next()).title)
 check('안 본 것만 → 4개를 겹치지 않고 한 번씩', new Set(order).size === 4, order)
@@ -232,6 +247,29 @@ check(
   s.items.includes('상위.mp4') && s.items.includes('깊은.mp4'),
   s.items
 )
+
+// 필터로 지금 영상이 목록에서 빠지면 목록 위에 파일명을 보여 준다
+const playingPath = await page.evaluate(() => document.querySelector('.playlist-item.active')?.getAttribute('title'))
+const playingName = await page.evaluate(() => document.querySelector('.playlist-item.active .playlist-name')?.textContent)
+await page.evaluate(async (path) => {
+  await window.api.setFilterCatalog({
+    version: 2,
+    filters: [{ id: 'f1', name: '구분', tags: [{ id: 't1', name: '표시' }] }],
+    activeTagIds: [],
+    matchMode: 'grouped',
+    untaggedOnly: true
+  })
+  await window.api.setVideoTags(path, ['t1'])
+}, playingPath)
+await page.reload()
+await page.waitForSelector('.playlist')
+await sleep(800)
+const hidden = await page.evaluate(() => ({
+  note: document.querySelector('.playlist-now-name')?.textContent ?? null,
+  active: document.querySelectorAll('.playlist-item.active').length,
+  names: [...document.querySelectorAll('.playlist-item .playlist-name')].map((e) => e.textContent)
+}))
+check('필터로 빠진 지금 영상은 목록 위에 표시', hidden.note === playingName && hidden.active === 0 && !hidden.names.includes(playingName), hidden)
 
 await app.close()
 rmSync(userData, { recursive: true, force: true })
