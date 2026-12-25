@@ -1425,6 +1425,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
           catalog={catalog}
           selectedIds={tagsByPath[tagTarget.path] ?? []}
           onToggle={(tagId) => void toggleTagOnPath(tagTarget.path, tagId)}
+          onCatalogChange={saveCatalog}
           onClose={() => setTagTarget(null)}
         />
       )}

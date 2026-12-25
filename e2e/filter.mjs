@@ -160,6 +160,14 @@ await page.waitForSelector('.filter-slot')
 await sleep(500)
 order = await chipNames('국적')
 check('바꾼 순서가 저장됨', JSON.stringify(order) === JSON.stringify(['일본', '한국', '서양']), order)
+
+// 편집 모드가 아니어도 필터 줄의 + 로 태그를 바로 추가
+await page.click('.filter-row[data-filter="국적"] .tag-add-btn')
+await page.locator('.filter-row[data-filter="국적"] .tag-add-input').fill('기타')
+await page.keyboard.press('Enter')
+await sleep(200)
+check('편집 없이 + 로 태그 추가', (await chipNames('국적')).includes('기타'), await chipNames('국적'))
+
 await openFolder()
 await page.waitForSelector('.playlist-item')
 await sleep(1200)
@@ -185,7 +193,13 @@ const dialogGroups = await page.evaluate(() =>
     [...g.querySelectorAll('.tag-check span')].map((x) => x.textContent)
   ])
 )
-check('팝업에 등록된 필터/태그가 모두 나옴', dialogGroups.length === 2 && dialogGroups[0][1].length === 3, dialogGroups)
+check('팝업에 등록된 필터/태그가 모두 나옴', dialogGroups.length === 2 && dialogGroups[0][1].length === 4, dialogGroups)
+await page.locator('.tag-dialog-group[data-filter="나이"] .tag-add-btn').click()
+await page.locator('.tag-dialog .tag-add-input').fill('중년')
+await page.keyboard.press('Enter')
+await sleep(200)
+const addedChecked = await page.locator('.tag-check', { hasText: '중년' }).locator('input').isChecked()
+check('태그 팝업 + 로 만든 태그가 바로 체크됨', addedChecked && (await page.locator('.tag-dialog').count()) === 1, { addedChecked })
 await page.locator('.tag-check', { hasText: '일본' }).locator('input').check()
 await page.locator('.tag-check', { hasText: '숙녀' }).locator('input').check()
 await sleep(400)
@@ -199,7 +213,7 @@ const storedTags = () => {
 }
 check(
   '앱 데이터에 영상 지문별로 태그 저장',
-  Object.values(storedTags()).some((ids) => ids.length === 2),
+  Object.values(storedTags()).some((ids) => ids.length === 3),
   storedTags()
 )
 check('영상 옆에 json 파일을 만들지 않음', !existsSync(join(folder, `${playing}.sage-tags.json`)), null)
@@ -225,7 +239,7 @@ const pausedBefore = await page.evaluate(() => document.querySelector('video').p
 await page.mouse.click(stageBox.x + stageBox.width / 2, stageBox.y + stageBox.height / 2 - 60)
 await sleep(300)
 const tagsShown = await page.evaluate(() => [...document.querySelectorAll('.video-tags .tag-chip')].map((e) => e.textContent))
-check('화면 클릭 → 영상의 태그가 보임', tagsShown.includes('일본') && tagsShown.includes('숙녀'), tagsShown)
+check('화면 클릭 → 영상의 태그가 보임', tagsShown.includes('일본') && tagsShown.includes('숙녀') && tagsShown.includes('중년'), tagsShown)
 const infoOnClick = await page.evaluate(() => document.querySelector('.playback-info')?.textContent ?? '')
 check('화면 클릭 → 오른쪽 위에 재생 정보(형식/코덱/해상도)도 보임', /직접 재생|리먹스|변환/.test(infoOnClick) && /\d+×\d+/.test(infoOnClick), infoOnClick)
 check('클릭해도 재생/일시정지는 그대로', (await page.evaluate(() => document.querySelector('video').paused)) === pausedBefore, null)
@@ -284,7 +298,7 @@ await page
   .locator('.tag-grip')
   .dragTo(page.locator('.filter-row[data-filter="국적"] .tag-edit-chip').nth(0), { targetPosition: { x: 4, y: 8 } })
 await sleep(500)
-check('편집 중에도 끌어서 순서 바꾸기', JSON.stringify(await editNames()) === JSON.stringify(['서양', '일본', '한국']), await editNames())
+check('편집 중에도 끌어서 순서 바꾸기', JSON.stringify(await editNames()) === JSON.stringify(['서양', '일본', '한국', '기타']), await editNames())
 for (let i = 1; i <= 14; i++) {
   await page.fill('input[placeholder^="새 필터 이름"]', `분류${i}`)
   await page.keyboard.press('Enter')
@@ -358,7 +372,7 @@ await launch()
 await page.waitForSelector('.playlist-item')
 await sleep(800)
 const rows2 = await page.evaluate(() => document.querySelectorAll('.filter-row .tag-chip').length)
-check('재시작 후 필터/태그 유지', rows2 === 19, rows2)
+check('재시작 후 필터/태그 유지', rows2 === 21, rows2)
 const szR = await size()
 check(
   '재시작 후 패널 크기 유지',

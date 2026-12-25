@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupTags, matchesFilters, moveTag, pruneTagIds, resolveTagRefs, tagRefsFromIds } from './filters'
+import { addTagToFilter, groupTags, matchesFilters, moveTag, pruneTagIds, resolveTagRefs, tagRefsFromIds } from './filters'
 import type { FilterCatalog, FilterDef } from './types'
 
 const filters: FilterDef[] = [
@@ -104,5 +104,19 @@ describe('moveTag', () => {
     expect(moveTag(filters, 'jp', 'f1', 'kr')).toBe(filters)
     expect(moveTag(filters, 'nope', 'f1', null)).toBe(filters)
     expect(moveTag(filters, 'jp', 'nope', null)).toBe(filters)
+  })
+})
+
+describe('addTagToFilter', () => {
+  it('빈 필터에도 태그를 붙인다', () => {
+    const added = addTagToFilter(catalog, 'f3', '  새태그  ')
+    expect(added?.catalog.filters.find((f) => f.id === 'f3')?.tags.map((t) => t.name)).toEqual(['새태그'])
+    expect(added?.tagId).toBeTruthy()
+  })
+
+  it('같은 이름이나 빈 이름은 거절한다', () => {
+    expect(addTagToFilter(catalog, 'f1', '일본')).toBeNull()
+    expect(addTagToFilter(catalog, 'f1', '   ')).toBeNull()
+    expect(addTagToFilter(catalog, 'missing', '새태그')).toBeNull()
   })
 })
