@@ -91,7 +91,11 @@ async function waitFor(pred, timeout = 20000) {
 }
 const playing = (s) => !s.paused && s.t > 0.5
 const srcParam = (name) =>
-  page.evaluate((n) => new URL(document.querySelector('video').currentSrc).searchParams.get(n), name)
+  page.evaluate((n) => {
+    const v = document.querySelector('video')
+    const src = v.dataset.mediaUrl || v.currentSrc
+    return new URL(src).searchParams.get(n)
+  }, name)
 
 async function moveTo(locator) {
   const box = await locator.boundingBox()
@@ -212,6 +216,43 @@ try {
   s = await waitFor((s) => s.title === '03 옛날 AVI.avi' && playing(s))
   check('AVI(MPEG-4) 실시간 변환 재생', playing(s) && (await srcParam('mode')) === 'transcode' && s.w === 640, s)
   await shot('06-avi')
+  // 앞으로 받아 둔 구간 안의 5초 점프는 스트림을 다시 열지 않고, 검은 화면·로딩도 없어야 한다
+  let ahead = 0
+  for (let i = 0; i < 40; i++) {
+    ahead = await page.evaluate(() => {
+      const v = document.querySelector('video')
+      if (!v.buffered.length) return 0
+      return v.buffered.end(v.buffered.length - 1) - v.currentTime
+    })
+    if (ahead > 8) break
+    await sleep(250)
+  }
+  const beforeJump = await page.evaluate(() => {
+    const v = document.querySelector('video')
+    return { t: v.currentTime, start: new URL(v.dataset.mediaUrl || v.currentSrc).searchParams.get('start'), w: v.videoWidth }
+  })
+  await page.keyboard.press('ArrowRight')
+  let flashed = false
+  let jump = null
+  for (let i = 0; i < 12; i++) {
+    jump = await page.evaluate(() => {
+      const v = document.querySelector('video')
+      return {
+        t: v.currentTime,
+        w: v.videoWidth,
+        spinner: !!document.querySelector('.spinner'),
+        start: new URL(v.dataset.mediaUrl || v.currentSrc).searchParams.get('start')
+      }
+    })
+    if (jump.spinner || jump.w === 0) flashed = true
+    if (jump.t > beforeJump.t + 3.5) break
+    await sleep(40)
+  }
+  check(
+    '변환 재생 5초 점프가 검은 화면·로딩 없이 바로 이동',
+    ahead > 8 && !flashed && jump && jump.w > 0 && jump.start === beforeJump.start && jump.t > beforeJump.t + 3.5,
+    { ahead, beforeJump, jump, flashed }
+  )
   // 변환 재생 정보가 태그처럼 5초 동안 오른쪽에 보임
   let info = ''
   for (let i = 0; i < 40 && !/변환 재생/.test(info); i++) {

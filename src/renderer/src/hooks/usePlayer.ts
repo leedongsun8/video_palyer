@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { canRemux, fallbackMode } from '@shared/formats'
 import { buildMediaUrl } from '@shared/media-url'
 import type { MediaInfo, PlaybackMode } from '@shared/types'
+import { HOLD_FRAME_EVENT } from '../components/SeekFreeze'
 import { clamp } from '../lib/format'
+import { startMsePlayback, type MseSession } from '../lib/mseStream'
 
 export interface PlayerCallbacks {
   onEnded: () => void
@@ -41,7 +43,8 @@ export function usePlayer(videoRef: RefObject<HTMLVideoElement | null>, callback
   const switchingRef = useRef(false)
   const loadingTimer = useRef<number | null>(null)
   /** 탐색이 이 시간 안에 끝나면 로딩 아이콘을 띄우지 않는다 */
-  const SEEK_SPINNER_DELAY = 400
+  const SEEK_SPINNER_DELAY = 1200
+  const mseRef = useRef<MseSession | null>(null)
 
   const clearLoadingTimer = (): void => {
     if (loadingTimer.current !== null) window.clearTimeout(loadingTimer.current)
@@ -57,17 +60,35 @@ export function usePlayer(videoRef: RefObject<HTMLVideoElement | null>, callback
     return modeRef.current === 'direct' ? v.currentTime : startRef.current + v.currentTime
   }, [videoRef])
 
+  const stopMse = (): void => {
+    mseRef.current?.abort()
+    mseRef.current = null
+  }
+
   const open = useCallback(
     (media: MediaInfo, nextMode: PlaybackMode, startAt: number, audio: number, autoplay: boolean) => {
       const v = videoRef.current
       if (!v) return
+      const keepFrame = v.videoWidth > 0
       modeRef.current = nextMode
       audioRef.current = audio
       setMode(nextMode)
       setAudioIndex(audio)
       setError(null)
-      setLoading(true)
-      setSeeking(false)
+      if (keepFrame) {
+        // 점프·트랙 전환 때는 이전 장면을 붙잡고, 로딩 아이콘은 오래 걸릴 때만 띄운다
+        v.dispatchEvent(new Event(HOLD_FRAME_EVENT))
+        setSeeking(true)
+        setLoading(false)
+        clearLoadingTimer()
+        loadingTimer.current = window.setTimeout(() => {
+          loadingTimer.current = null
+          setLoading(true)
+        }, SEEK_SPINNER_DELAY)
+      } else {
+        setLoading(true)
+        setSeeking(false)
+      }
       if (nextMode === 'direct') {
         startRef.current = 0
         pendingSeekRef.current = startAt > 0 ? startAt : null
@@ -80,8 +101,21 @@ export function usePlayer(videoRef: RefObject<HTMLVideoElement | null>, callback
       playIntentRef.current = autoplay
       switchingRef.current = true
       v.autoplay = autoplay
-      v.src = buildMediaUrl({ path: media.path, mode: nextMode, start: startAt, audio })
-      v.load()
+      const url = buildMediaUrl({ path: media.path, mode: nextMode, start: startAt, audio })
+      v.dataset.mediaUrl = url
+      stopMse()
+      if (nextMode === 'direct') {
+        v.src = url
+        v.load()
+        return
+      }
+      // 스트림을 바로 열면 브라우저가 앞을 조금밖에 받지 않아, 짧은 점프에도 다시 열게 된다
+      const remain = media.duration > 0 ? Math.max(0.1, media.duration - startAt) : 0
+      mseRef.current = startMsePlayback(v, url, remain, () => {
+        mseRef.current = null
+        v.src = url
+        v.load()
+      })
     },
     [videoRef]
   )
@@ -121,7 +155,9 @@ export function usePlayer(videoRef: RefObject<HTMLVideoElement | null>, callback
     setLoading(false)
     setSeeking(false)
     setError(null)
+    stopMse()
     if (v) {
+      delete v.dataset.mediaUrl
       v.removeAttribute('src')
       v.load()
     }
@@ -143,8 +179,8 @@ export function usePlayer(videoRef: RefObject<HTMLVideoElement | null>, callback
       }
       // 이미 받아둔 구간이면 스트림을 다시 열지 않는다
       const rel = t - startRef.current
-      const buf = v.buffered
-      if (rel >= 0 && buf.length > 0 && rel <= buf.end(buf.length - 1) - 0.5) {
+      if (inBufferedRange(v, rel)) {
+        setSeeking(true)
         v.currentTime = rel
         return
       }
@@ -241,7 +277,7 @@ export function usePlayer(videoRef: RefObject<HTMLVideoElement | null>, callback
     }
     // 탐색 중의 waiting은 잠깐이면 아이콘 없이 지나간다. 오래 걸릴 때만 아이콘을 띄운다
     const onWaiting = (): void => {
-      if (!v.seeking) {
+      if (!v.seeking && !switchingRef.current) {
         setLoading(true)
         return
       }
@@ -323,6 +359,14 @@ export function usePlayer(videoRef: RefObject<HTMLVideoElement | null>, callback
     setRate,
     selectAudio
   }
+}
+
+function inBufferedRange(video: HTMLVideoElement, time: number): boolean {
+  const buf = video.buffered
+  for (let i = 0; i < buf.length; i++) {
+    if (time >= buf.start(i) && time <= buf.end(i) - 0.35) return true
+  }
+  return false
 }
 
 export type Player = ReturnType<typeof usePlayer>

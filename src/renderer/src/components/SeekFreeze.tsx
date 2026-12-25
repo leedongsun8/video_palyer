@@ -5,11 +5,14 @@ interface Props {
   style?: CSSProperties
 }
 
+/** 스트림을 다시 열기 직전에 이전 장면을 덮으라고 알린다 */
+export const HOLD_FRAME_EVENT = 'sage-hold-frame'
+
 /**
  * 탐색하는 동안 영상 요소가 이전 화면을 버리고 검은 배경을 드러내는 것을 가린다.
  * 재생 중에는 지금 장면을 계속 캔버스에 복사해 두고, 탐색이 시작되면 곧바로 그 캔버스를 영상 위에 덮는다.
- * 탐색이 끝나고 새 장면이 한 장 그려지면 덮개를 치운다.
- * React 상태를 거치지 않고 영상 이벤에서 바로 처리해서, 첫 검은 화면보다 먼저 덮는다.
+ * 스트림을 다시 열어 영상이 비워져도 새 장면이 그려질 때까지 이전 장면을 유지한다.
+ * React 상태를 거치지 않고 영상 이벤트에서 바로 처리해서, 첫 검은 화면보다 먼저 덮는다.
  */
 export function SeekFreeze({ videoRef, style }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -61,21 +64,34 @@ export function SeekFreeze({ videoRef, style }: Props) {
       }
     }
     const onEmptied = (): void => {
-      hasFrame = false
-      hide()
+      // src를 지운 뒤에만 덮개를 치운다. 탐색으로 스트림을 다시 열 때는 이전 장면을 유지한다
+      if (!v.getAttribute('src')) {
+        hasFrame = false
+        hide()
+        return
+      }
+      show()
+    }
+    const onReady = (): void => {
+      schedule()
+      hideAfterFrame()
     }
 
     schedule()
     v.addEventListener('seeking', show)
     v.addEventListener('seeked', hideAfterFrame)
+    v.addEventListener(HOLD_FRAME_EVENT, show)
     v.addEventListener('emptied', onEmptied)
+    v.addEventListener('loadeddata', onReady)
     return () => {
       window.clearTimeout(hideTimer)
       if (handle && 'cancelVideoFrameCallback' in v) v.cancelVideoFrameCallback(handle)
       if (raf) cancelAnimationFrame(raf)
       v.removeEventListener('seeking', show)
       v.removeEventListener('seeked', hideAfterFrame)
+      v.removeEventListener(HOLD_FRAME_EVENT, show)
       v.removeEventListener('emptied', onEmptied)
+      v.removeEventListener('loadeddata', onReady)
     }
   }, [videoRef])
 
