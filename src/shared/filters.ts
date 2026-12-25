@@ -47,6 +47,25 @@ export function findTagByName(tags: readonly TagDef[], name: string): TagDef | u
   return tags.find((t) => t.name === n)
 }
 
+/** 필터에 태그를 하나 붙인다. 이름이 비었거나 같은 이름이 있으면 null */
+export function addTagToFilter(
+  catalog: FilterCatalog,
+  filterId: string,
+  name: string
+): { catalog: FilterCatalog; tagId: string } | null {
+  const trimmed = name.trim()
+  const filter = catalog.filters.find((f) => f.id === filterId)
+  if (!filter || !trimmed || findTagByName(filter.tags, trimmed)) return null
+  const tagId = newId('tag')
+  return {
+    tagId,
+    catalog: {
+      ...catalog,
+      filters: catalog.filters.map((f) => (f.id === filterId ? { ...f, tags: [...f.tags, { id: tagId, name: trimmed }] } : f))
+    }
+  }
+}
+
 export function allTagIds(catalog: FilterCatalog): Set<string> {
   return new Set(catalog.filters.flatMap((f) => f.tags.map((t) => t.id)))
 }

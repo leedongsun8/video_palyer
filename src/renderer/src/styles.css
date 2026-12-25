@@ -935,6 +935,23 @@ button:disabled {
   border: 1px dashed var(--border);
 }
 
+.tag-add-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px dashed var(--border);
+  color: var(--text-dim);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.tag-add-btn:hover {
+  color: var(--text);
+  border-color: var(--text-dim);
+}
+
 .tag-edit-remove {
   display: grid;
   place-items: center;

@@ -1,6 +1,6 @@
 import { useState, type DragEvent, type ReactNode } from 'react'
 import type { FilterCatalog, FilterDef, FilterMatchMode, TagDef } from '@shared/types'
-import { findFilterByName, findTagByName, moveTag, newId } from '@shared/filters'
+import { addTagToFilter, findFilterByName, findTagByName, moveTag, newId } from '@shared/filters'
 import { useT } from '../lib/i18n'
 import { CloseIcon } from './Icons'
 
@@ -24,6 +24,8 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: 
   const [editing, setEditing] = useState(false)
   const [filterDraft, setFilterDraft] = useState('')
   const [tagDrafts, setTagDrafts] = useState<Record<string, string>>({})
+  /** 편집 모드가 아닐 때 + 를 누른 필터. 그 줄에만 태그 입력칸을 연다 */
+  const [addingFilterId, setAddingFilterId] = useState<string | null>(null)
   const [dragTagId, setDragTagId] = useState<string | null>(null)
   const [drop, setDrop] = useState<{ filterId: string; beforeId: string | null; targetId: string | null; after: boolean } | null>(null)
 
@@ -70,10 +72,9 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: 
   }
 
   const addTag = (f: FilterDef): void => {
-    const name = (tagDrafts[f.id] ?? '').trim()
+    const added = addTagToFilter(catalog, f.id, tagDrafts[f.id] ?? '')
     setTagDrafts((d) => ({ ...d, [f.id]: '' }))
-    if (!name || findTagByName(f.tags, name)) return
-    patchFilter(f.id, (x) => ({ ...x, tags: [...x.tags, { id: newId('tag'), name }] }))
+    if (added) onChange(added.catalog)
   }
 
   const renameTag = (f: FilterDef, tag: TagDef, raw: string): void => {
@@ -266,16 +267,34 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: 
                         </button>
                       )
                     )}
-                    {editing && (
+                    {(editing || addingFilterId === f.id) && (
                       <input
                         className="tag-add-input"
                         value={tagDrafts[f.id] ?? ''}
                         placeholder={t('tagAddPlaceholder')}
+                        autoFocus={!editing}
                         onChange={(e) => setTagDrafts((d) => ({ ...d, [f.id]: e.target.value }))}
-                        onKeyDown={(e) => e.key === 'Enter' && addTag(f)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') addTag(f)
+                          if (e.key === 'Escape') {
+                            setAddingFilterId(null)
+                            setTagDrafts((d) => ({ ...d, [f.id]: '' }))
+                          }
+                        }}
+                        onBlur={() => {
+                          if (!editing && !(tagDrafts[f.id] ?? '').trim()) setAddingFilterId(null)
+                        }}
                       />
                     )}
-                    {!editing && f.tags.length === 0 && <span className="muted">{t('filterNoTags')}</span>}
+                    {!editing && addingFilterId !== f.id && (
+                      <button
+                        className="tag-add-btn"
+                        title={t('addTag')}
+                        onClick={() => setAddingFilterId(f.id)}
+                      >
+                        +
+                      </button>
+                    )}
                   </div>
                 </li>
               ))}
