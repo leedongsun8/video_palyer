@@ -36,11 +36,18 @@ export function SeekFreeze({ videoRef, style }: Props) {
       ctx?.drawImage(v, 0, 0)
       hasFrame = true
     }
+    let stopped = false
+    let scheduled = false
     const loop = (): void => {
+      scheduled = false
+      if (stopped) return
       capture()
       schedule()
     }
+    // loadeddata마다 다시 걸면 복사 루프가 겹쳐, 재생 중 화면 전체가 버벅인다
     const schedule = (): void => {
+      if (stopped || scheduled) return
+      scheduled = true
       if ('requestVideoFrameCallback' in v) handle = v.requestVideoFrameCallback(loop)
       else raf = requestAnimationFrame(loop)
     }
@@ -84,6 +91,7 @@ export function SeekFreeze({ videoRef, style }: Props) {
     v.addEventListener('emptied', onEmptied)
     v.addEventListener('loadeddata', onReady)
     return () => {
+      stopped = true
       window.clearTimeout(hideTimer)
       if (handle && 'cancelVideoFrameCallback' in v) v.cancelVideoFrameCallback(handle)
       if (raf) cancelAnimationFrame(raf)
