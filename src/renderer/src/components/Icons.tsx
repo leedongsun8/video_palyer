@@ -189,6 +189,13 @@ export const RepeatIcon = ({ mode }: { mode: 'none' | 'all' | 'one' }) => (
   </Svg>
 )
 
+export const SearchIcon = () => (
+  <Svg size={16}>
+    <circle cx="11" cy="11" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+    <path d="M15.6 15.6L20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+  </Svg>
+)
+
 /** 랜덤 재생. random(계속 랜덤)은 ∞ 표시로 unseen(안 본 것만)과 구분한다 */
 export const ShuffleIcon = ({ mode }: { mode: 'off' | 'unseen' | 'random' }) => (
   <Svg size={18}>

@@ -92,10 +92,12 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
   const stageRef = useRef<HTMLDivElement>(null)
   const [items, setItems] = useState<PlaylistItem[]>([])
   const [currentIndex, setCurrentIndex] = useState(-1)
-  /** 파일명 검색. 이번 실행에서만 유지한다 */
+  /** 파일명 검색어. 입력 중인 글과, Enter나 돋보기로 적용한 글을 나눈다 */
+  const [nameDraft, setNameDraft] = useState('')
   const [nameQuery, setNameQuery] = useState('')
   const nameQueryRef = useRef(nameQuery)
   nameQueryRef.current = nameQuery
+  const applyNameSearch = useCallback(() => setNameQuery(nameDraft), [nameDraft])
   const [fullscreen, setFullscreen] = useState(false)
   /** 전체화면에서 화면 끝에 마우스를 대면 잠깐 나오는 창 */
   const [edgePanel, setEdgePanel] = useState<'filter' | 'playlist' | 'bookmarks' | null>(null)
@@ -1157,8 +1159,9 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
               open={fullscreen || settings.filterOpen}
               catalog={catalog}
               onChange={saveCatalog}
-              nameQuery={nameQuery}
-              onNameQuery={setNameQuery}
+              nameDraft={nameDraft}
+              onNameDraft={setNameDraft}
+              onNameSearch={applyNameSearch}
               onToggleOpen={() => (fullscreen ? setEdgePanel(null) : updateSettings({ filterOpen: !settingsRef.current.filterOpen }))}
               resizer={
                 <PanelResizer
@@ -1366,8 +1369,9 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
               }
               onClear={clearPlaylist}
               onCycleRepeat={cycleRepeat}
-              nameQuery={nameQuery}
-              onNameQuery={setNameQuery}
+              nameDraft={nameDraft}
+              onNameDraft={setNameDraft}
+              onNameSearch={applyNameSearch}
             />
           )}
         </div>
