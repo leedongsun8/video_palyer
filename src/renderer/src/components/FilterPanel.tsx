@@ -9,6 +9,8 @@ interface Props {
   catalog: FilterCatalog
   onChange: (next: FilterCatalog) => void
   onToggleOpen: () => void
+  nameQuery: string
+  onNameQuery: (query: string) => void
   resizer?: ReactNode
 }
 
@@ -19,7 +21,7 @@ const MODES: { mode: FilterMatchMode; label: 'filterModeGrouped' | 'filterMatchA
 ]
 
 /** 왼쪽 필터 패널. 줄 하나가 필터(분류)이고, 그 줄의 칩이 태그. 태그 칩을 눌러 재생목록을 거른다 */
-export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: Props) {
+export function FilterPanel({ open, catalog, onChange, onToggleOpen, nameQuery, onNameQuery, resizer }: Props) {
   const t = useT()
   const [editing, setEditing] = useState(false)
   const [filterDraft, setFilterDraft] = useState('')
@@ -179,6 +181,14 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: 
                   </button>
                 ))}
               </div>
+              <input
+                className="name-search"
+                type="search"
+                value={nameQuery}
+                placeholder={t('nameSearchPlaceholder')}
+                aria-label={t('nameSearchPlaceholder')}
+                onChange={(e) => onNameQuery(e.target.value)}
+              />
             </div>
 
             {filters.length === 0 && <p className="muted filter-empty">{t('filterEmpty')}</p>}

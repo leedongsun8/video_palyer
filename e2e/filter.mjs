@@ -277,6 +277,37 @@ await sleep(300)
 s = await state()
 check('전체 → 목록 복구', s.items.length === 3, s)
 
+// 파일명 일부로 찾기. 필터 창과 재생목록 창의 검색어는 같다
+await page.locator('.filter-slot .name-search').fill('가')
+await sleep(200)
+s = await state()
+const playlistQuery = await page.locator('.playlist .name-search').inputValue()
+check('필터 창에 파일명 일부를 적으면 맞는 영상만', s.items.length === 1 && s.items[0] === '가.mp4' && playlistQuery === '가', { s, playlistQuery })
+await page.locator('.playlist .name-search').fill('나')
+await sleep(200)
+s = await state()
+const filterQuery = await page.locator('.filter-slot .name-search').inputValue()
+check('재생목록 창에 적으면 필터 창 검색어도 같이 바뀜', s.items.length === 1 && s.items[0] === '나.mp4' && filterQuery === '나', { s, filterQuery })
+await page.locator('.filter-slot .name-search').fill('')
+await chip('한국').click()
+await sleep(200)
+await page.locator('.playlist .name-search').fill('가')
+await sleep(200)
+s = await state()
+check('태그 조건과 파일명 조건을 둘 다 만족해야 표시', s.items.length === 0, s)
+await page.locator('.filter-slot .name-search').fill('나')
+await sleep(200)
+s = await state()
+check('태그와 파일명이 둘 다 맞으면 표시', s.items.length === 1 && s.items[0] === '나.mp4', s)
+await page.locator('.filter-slot .name-search').fill('')
+await sleep(200)
+s = await state()
+check('검색어를 지우면 태그 조건만 남음', s.items.length === 1 && s.items[0] === '나.mp4', s)
+await page.click('.filter-chip', { hasText: '전체' })
+await sleep(200)
+s = await state()
+check('검색과 태그를 지우면 목록 복구', s.items.length === 3, s)
+
 await page.locator('.filter-chip', { hasText: '태그 없음' }).click()
 await sleep(300)
 s = await state()
@@ -366,11 +397,23 @@ check('더블클릭 → 기본 너비', near((await size()).filter, 240), await 
 await dragHandle('.panel-resizer-filter', 40, 0)
 const sz6 = await size()
 
-// 다시 시작해도 필터/태그가 남는다
+// 다시 시작해도 필터/태그가 남는다. 파일명 검색어는 남지 않는다
+await page.locator('.filter-slot .name-search').fill('가')
+await sleep(200)
 await app.close()
 await launch()
 await page.waitForSelector('.playlist-item')
 await sleep(800)
+const queriesAfterRestart = await page.evaluate(() => ({
+  filter: document.querySelector('.filter-slot .name-search')?.value ?? null,
+  playlist: document.querySelector('.playlist .name-search')?.value ?? null,
+  items: [...document.querySelectorAll('.playlist-item .playlist-name')].map((e) => e.textContent)
+}))
+check(
+  '다시 켜면 파일명 검색어는 비어 있음',
+  queriesAfterRestart.filter === '' && queriesAfterRestart.playlist === '' && queriesAfterRestart.items.length === 3,
+  queriesAfterRestart
+)
 const rows2 = await page.evaluate(() => document.querySelectorAll('.filter-row .tag-chip').length)
 check('재시작 후 필터/태그 유지', rows2 === 21, rows2)
 const szR = await size()
