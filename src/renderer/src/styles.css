@@ -795,8 +795,16 @@ button:disabled {
   gap: 8px;
 }
 
+.name-search-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .name-search {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+  width: auto;
   box-sizing: border-box;
   border: 1px solid var(--border);
   border-radius: 7px;
@@ -812,8 +820,11 @@ button:disabled {
   border-color: var(--accent);
 }
 
-.playlist > .name-search {
-  width: auto;
+.name-search-btn {
+  flex: none;
+}
+
+.playlist > .name-search-row {
   margin: 8px 10px 0;
 }
 
