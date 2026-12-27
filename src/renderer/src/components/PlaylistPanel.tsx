@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { RepeatMode, ShuffleMode } from '@shared/types'
 import { formatTime } from '../lib/format'
 import { useT } from '../lib/i18n'
+import { playlistCenterScrollTop } from '../lib/playlistScroll'
 import { CloseIcon, FolderOpenIcon, PlayIcon, PlusIcon, RepeatIcon, ShuffleIcon } from './Icons'
 import { Menu, MenuDivider, MenuItem } from './Menu'
 
@@ -102,13 +103,56 @@ export function PlaylistPanel({
   onCycleShuffle
 }: Props) {
   const t = useT()
+  const listRef = useRef<HTMLOListElement>(null)
   const activeRef = useRef<HTMLLIElement>(null)
+  const followRef = useRef(true)
+  const programmaticRef = useRef(false)
   const [context, setContext] = useState<{ id: string; x: number; y: number } | null>(null)
   const durations = useDurations(items.map((it) => it.path))
+  const itemKey = items.map((it) => it.id).join('\n')
+
+  const centerActive = (): void => {
+    const list = listRef.current
+    const item = activeRef.current
+    if (!list || !item) return
+    const listRect = list.getBoundingClientRect()
+    const itemRect = item.getBoundingClientRect()
+    const itemOffsetTop = itemRect.top - listRect.top + list.scrollTop
+    const next = playlistCenterScrollTop(list.clientHeight, itemOffsetTop, itemRect.height, list.scrollHeight)
+    if (Math.abs(list.scrollTop - next) < 1) return
+    programmaticRef.current = true
+    list.scrollTop = next
+    requestAnimationFrame(() => {
+      programmaticRef.current = false
+    })
+  }
 
   useEffect(() => {
-    activeRef.current?.scrollIntoView({ block: 'nearest' })
-  }, [currentIndex])
+    followRef.current = true
+    centerActive()
+  }, [currentIndex, open])
+
+  useEffect(() => {
+    if (followRef.current) centerActive()
+  }, [itemKey, open])
+
+  useEffect(() => {
+    const list = listRef.current
+    if (!open || !list) return
+    const onScroll = (): void => {
+      if (!programmaticRef.current) followRef.current = false
+    }
+    const onResize = (): void => {
+      if (followRef.current) centerActive()
+    }
+    list.addEventListener('scroll', onScroll)
+    const observer = new ResizeObserver(onResize)
+    observer.observe(list)
+    return () => {
+      list.removeEventListener('scroll', onScroll)
+      observer.disconnect()
+    }
+  }, [open, itemKey])
 
   const repeatLabel =
     repeat === 'all' ? t('repeatAll') : repeat === 'one' ? t('repeatOne') : t('repeatNone')
@@ -182,7 +226,7 @@ export function PlaylistPanel({
       {items.length === 0 ? (
         <div className="playlist-empty">{emptyMessage ?? t('playlistEmpty')}</div>
       ) : (
-        <ol className="playlist-list">
+        <ol className="playlist-list" ref={listRef}>
           {items.map((item, i) => (
             <li
               key={item.id}
