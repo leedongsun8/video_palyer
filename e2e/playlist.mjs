@@ -271,10 +271,106 @@ const hidden = await page.evaluate(() => ({
 }))
 check('필터로 빠진 지금 영상은 목록 위에 표시', hidden.note === playingName && hidden.active === 0 && !hidden.names.includes(playingName), hidden)
 
+// 재생 중인 줄은 목록 가운데. 직접 스크롤한 위치는 영상이 바뀔 때까지 유지
+await page.evaluate(async () => {
+  await window.api.setFilterCatalog({
+    version: 2,
+    filters: [],
+    activeTagIds: [],
+    matchMode: 'grouped',
+    untaggedOnly: false
+  })
+})
+await setSettings({ shuffle: 'off', playlistOpen: true })
+const longFolder = mkdtempSync(join(tmpdir(), 'sage-playlist-long-'))
+const LONG = 36
+for (let i = 1; i <= LONG; i++) copyFileSync(FILES.mp4, join(longFolder, `${String(i).padStart(2, '0')}.mp4`))
+await page.click('.playlist-actions .text-btn:has-text("비우기")')
+await sleep(300)
+await app.evaluate(({ BrowserWindow }, paths) => {
+  BrowserWindow.getAllWindows()[0].webContents.send('event:open-files', paths)
+}, [longFolder])
+await page.waitForFunction((n) => document.querySelectorAll('.playlist-item').length === n, LONG, { timeout: 15000 })
+const longNames = await page.evaluate(() =>
+  [...document.querySelectorAll('.playlist-item .playlist-name')].map((e) => e.textContent)
+)
+const waitName = async (name, timeout = 10000) => {
+  const start = Date.now()
+  let s
+  while (Date.now() - start < timeout) {
+    s = await state()
+    if (s.title === name) return s
+    await sleep(150)
+  }
+  return s
+}
+await page.locator('.playlist-item').nth(17).dblclick()
+await waitName(longNames[17])
+await sleep(200)
+
+const place = () =>
+  page.evaluate(() => {
+    const list = document.querySelector('.playlist-list')
+    const active = document.querySelector('.playlist-item.active')
+    if (!list || !active) return null
+    const lr = list.getBoundingClientRect()
+    const ar = active.getBoundingClientRect()
+    const maxScroll = list.scrollHeight - list.clientHeight
+    return {
+      name: active.querySelector('.playlist-name')?.textContent ?? null,
+      delta: Math.abs((ar.top + ar.bottom) / 2 - (lr.top + lr.bottom) / 2),
+      scrollTop: list.scrollTop,
+      maxScroll,
+      visible: ar.top >= lr.top - 1 && ar.bottom <= lr.bottom + 1,
+      scrollable: maxScroll > 40
+    }
+  })
+
+let mid = await place()
+check('가운데 영상을 재생하면 그 줄이 목록 가운데', !!mid?.scrollable && mid.name === longNames[17] && mid.delta < 16 && mid.visible, mid)
+
+await page.evaluate(() => {
+  document.querySelector('.playlist-list').scrollTop = 0
+})
+await sleep(250)
+const parked = await place()
+check('직접 스크롤하면 그 위치를 유지', parked?.scrollTop === 0 && parked.name === longNames[17], parked)
+
+await page.keyboard.press('PageDown')
+await waitName(longNames[18])
+await sleep(200)
+mid = await place()
+check('영상이 바뀌면 새 줄이 다시 목록 가운데', mid?.name === longNames[18] && mid.delta < 16 && mid.visible, mid)
+
+await page.click('.playlist-slot .text-btn:has-text("접기")')
+await page.waitForSelector('.playlist-slot.collapsed')
+await page.click('.playlist-slot .slot-reopen')
+await page.waitForSelector('.playlist-item.active')
+await sleep(200)
+mid = await place()
+check('재생목록을 다시 열면 현재 줄이 가운데', mid?.name === longNames[18] && mid.delta < 16 && mid.visible, mid)
+
+await page.locator('.playlist-item').nth(0).dblclick()
+await waitName(longNames[0])
+await sleep(200)
+const first = await place()
+check('첫 영상은 목록 맨 위에 맞춰 보임', first?.name === longNames[0] && first.scrollTop < 2 && first.visible, first)
+
+await page.locator('.playlist-item').nth(LONG - 1).dblclick()
+await waitName(longNames[LONG - 1])
+await sleep(200)
+const last = await place()
+check(
+  '마지막 영상은 목록 맨 아래에 맞춰 보임',
+  last?.name === longNames[LONG - 1] && last.maxScroll - last.scrollTop < 2 && last.visible,
+  last
+)
+
 await app.close()
 rmSync(userData, { recursive: true, force: true })
 rmSync(folder, { recursive: true, force: true })
 rmSync(nestedRoot, { recursive: true, force: true })
+rmSync(longFolder, { recursive: true, force: true })
 const failed = results.filter((r) => !r.ok)
 console.log(`\n${results.length - failed.length}/${results.length} passed`)
 process.exit(failed.length ? 1 : 0)
