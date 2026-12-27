@@ -795,6 +795,28 @@ button:disabled {
   gap: 8px;
 }
 
+.name-search {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 6px 8px;
+  outline: none;
+}
+
+.name-search:focus {
+  border-color: var(--accent);
+}
+
+.playlist > .name-search {
+  width: auto;
+  margin: 8px 10px 0;
+}
+
 .filter-mode {
   width: 100%;
 }

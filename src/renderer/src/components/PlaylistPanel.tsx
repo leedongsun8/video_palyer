@@ -77,6 +77,8 @@ interface Props {
   onClear: () => void
   onCycleRepeat: () => void
   onCycleShuffle: () => void
+  nameQuery: string
+  onNameQuery: (query: string) => void
 }
 
 const CONTEXT_MENU_HEIGHT = 280
@@ -100,7 +102,9 @@ export function PlaylistPanel({
   onAddFolder,
   onClear,
   onCycleRepeat,
-  onCycleShuffle
+  onCycleShuffle,
+  nameQuery,
+  onNameQuery
 }: Props) {
   const t = useT()
   const listRef = useRef<HTMLOListElement>(null)
@@ -214,6 +218,14 @@ export function PlaylistPanel({
           )}
         </div>
       </header>
+      <input
+        className="name-search"
+        type="search"
+        value={nameQuery}
+        placeholder={t('nameSearchPlaceholder')}
+        aria-label={t('nameSearchPlaceholder')}
+        onChange={(e) => onNameQuery(e.target.value)}
+      />
       {hiddenNowPlaying && (
         <div className="playlist-now" title={hiddenNowPlaying}>
           <span className="playlist-now-icon">

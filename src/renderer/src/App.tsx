@@ -29,6 +29,7 @@ import { useStagePointer } from './hooks/useStagePointer'
 import { useVideoZoom } from './hooks/useVideoZoom'
 import { clamp, fileName, formatTime } from './lib/format'
 import { I18nProvider, systemLanguage, useT } from './lib/i18n'
+import { nameMatchesQuery } from './lib/nameQuery'
 import { SHUFFLE_ORDER, drawBag, pickShuffle } from './lib/shuffle'
 
 const HIDE_CONTROLS_MS = 2500
@@ -91,6 +92,10 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
   const stageRef = useRef<HTMLDivElement>(null)
   const [items, setItems] = useState<PlaylistItem[]>([])
   const [currentIndex, setCurrentIndex] = useState(-1)
+  /** 파일명 검색. 이번 실행에서만 유지한다 */
+  const [nameQuery, setNameQuery] = useState('')
+  const nameQueryRef = useRef(nameQuery)
+  nameQueryRef.current = nameQuery
   const [fullscreen, setFullscreen] = useState(false)
   /** 전체화면에서 화면 끝에 마우스를 대면 잠깐 나오는 창 */
   const [edgePanel, setEdgePanel] = useState<'filter' | 'playlist' | 'bookmarks' | null>(null)
@@ -220,12 +225,16 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
 
   const itemMatchesFilter = useCallback((path: string) => {
     const cat = catalogRef.current
-    return matchesFilters(
-      tagsByPathRef.current[path] ?? [],
-      cat.filters,
-      cat.activeTagIds,
-      cat.matchMode,
-      cat.untaggedOnly
+    const item = itemsRef.current.find((it) => samePath(it.path, path))
+    const name = item?.name ?? fileName(path)
+    return (
+      matchesFilters(
+        tagsByPathRef.current[path] ?? [],
+        cat.filters,
+        cat.activeTagIds,
+        cat.matchMode,
+        cat.untaggedOnly
+      ) && nameMatchesQuery(name, nameQueryRef.current)
     )
   }, [])
 
@@ -418,16 +427,17 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
 
   const visibleIndexes = items
     .map((_, i) => i)
-    .filter((i) =>
-      matchesFilters(
-        tagsByPath[items[i].path] ?? [],
-        catalog.filters,
-        catalog.activeTagIds,
-        catalog.matchMode,
-        catalog.untaggedOnly
-      )
+    .filter(
+      (i) =>
+        matchesFilters(
+          tagsByPath[items[i].path] ?? [],
+          catalog.filters,
+          catalog.activeTagIds,
+          catalog.matchMode,
+          catalog.untaggedOnly
+        ) && nameMatchesQuery(items[i].name, nameQuery)
     )
-  const filtering = catalog.untaggedOnly || catalog.activeTagIds.length > 0
+  const filtering = catalog.untaggedOnly || catalog.activeTagIds.length > 0 || nameQuery.trim() !== ''
   const visibleItems = visibleIndexes.map((i) => items[i])
   const visibleCurrent = visibleIndexes.indexOf(currentIndex)
   const shuffleOn = settings.shuffle !== 'off'
@@ -1147,6 +1157,8 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
               open={fullscreen || settings.filterOpen}
               catalog={catalog}
               onChange={saveCatalog}
+              nameQuery={nameQuery}
+              onNameQuery={setNameQuery}
               onToggleOpen={() => (fullscreen ? setEdgePanel(null) : updateSettings({ filterOpen: !settingsRef.current.filterOpen }))}
               resizer={
                 <PanelResizer
@@ -1354,6 +1366,8 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
               }
               onClear={clearPlaylist}
               onCycleRepeat={cycleRepeat}
+              nameQuery={nameQuery}
+              onNameQuery={setNameQuery}
             />
           )}
         </div>
