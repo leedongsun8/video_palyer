@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, screen, type BrowserWindow, type Rectangle } from 'electron'
+import { isFullscreen } from './fullscreen'
 
 interface SavedWindow {
   bounds: Rectangle
@@ -45,7 +46,7 @@ export function loadWindowState(): SavedWindow | null {
 export function trackWindowState(win: BrowserWindow): void {
   let timer: NodeJS.Timeout | null = null
   const save = (): void => {
-    if (win.isDestroyed() || win.isMinimized() || win.isFullScreen()) return
+    if (win.isDestroyed() || win.isMinimized() || isFullscreen(win)) return
     const data: SavedWindow = { bounds: win.getNormalBounds(), maximized: win.isMaximized() }
     try {
       writeFileSync(file(), JSON.stringify(data))

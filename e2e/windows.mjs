@@ -167,7 +167,11 @@ try {
 
   await page.keyboard.press('f')
   await sleep(2000)
-  check('전체화면', await winCall(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFullScreen()), null)
+  const fs = await winCall(({ BrowserWindow, screen }) => ({
+    win: BrowserWindow.getAllWindows()[0].getBounds(),
+    screen: screen.getPrimaryDisplay().bounds
+  }))
+  check('전체화면', (await page.evaluate(() => window.api.isFullscreen())) && fs.win.width === fs.screen.width && fs.win.height === fs.screen.height, fs)
   await expectVideo('fullscreen', isGreen)
   // 창 버튼 자리(오른쪽 위)에 밝은 점이 없어야 한다
   await page.waitForSelector('.playback-info', { state: 'detached', timeout: 10000 }).catch(() => undefined)
@@ -179,6 +183,7 @@ try {
   check('전체화면에서 창 버튼 숨김', bright === 0, { bright })
   await page.keyboard.press('f')
   await sleep(1500)
+  check('전체화면 종료', !(await page.evaluate(() => window.api.isFullscreen())), null)
   await expectVideo('windowed', isGreen)
   const wl = await layout()
   const back = []

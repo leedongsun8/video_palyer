@@ -1,4 +1,5 @@
 import { BrowserWindow, screen } from 'electron'
+import { isFullscreen, setFullscreen } from './fullscreen'
 import { grabOffset, snapTarget, type Point, type Rect } from './windowSnap'
 
 interface Size {
@@ -37,8 +38,8 @@ function leaveFullScreen(win: BrowserWindow): Promise<void> {
     }
     const timer = setTimeout(done, 1000)
     win.once('leave-full-screen', done)
-    win.setFullScreen(false)
-    if (!win.isFullScreen()) done()
+    setFullscreen(win, false)
+    if (!isFullscreen(win)) done()
   })
 }
 
@@ -74,8 +75,8 @@ export async function startWindowDrag(win: BrowserWindow, grab: Point): Promise<
   let size: Size
   let offset: Point
 
-  if (win.isFullScreen() || win.isMaximized()) {
-    if (win.isFullScreen()) {
+  if (isFullscreen(win) || win.isMaximized()) {
+    if (isFullscreen(win)) {
       await leaveFullScreen(win)
       if (id !== generation || win.isDestroyed()) return
     }

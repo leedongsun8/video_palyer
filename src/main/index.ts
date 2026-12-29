@@ -36,6 +36,7 @@ import { expandPaths } from './expandPaths'
 import { trashMedia } from './trash'
 import { applyUpdateChannel, checkForUpdates, initUpdater, installUpdate } from './updater'
 import { endWindowDrag, startWindowDrag } from './windowDrag'
+import { isFullscreen, setFullscreen, trackFullscreen } from './fullscreen'
 
 // E2E 테스트가 실제 사용자 설정/이어보기 기록을 건드리지 않도록 분리
 if (process.env['VP_USER_DATA']) app.setPath('userData', process.env['VP_USER_DATA'])
@@ -132,6 +133,7 @@ if (!app.requestSingleInstanceLock()) {
     win.once('ready-to-show', () => win.show())
     trackWindowState(win)
     win.on('minimize', lockNow)
+    trackFullscreen(win)
     win.on('enter-full-screen', () => win.webContents.send(IPC.onFullscreenChange, true))
     win.on('leave-full-screen', () => win.webContents.send(IPC.onFullscreenChange, false))
     win.on('maximize', () => win.webContents.send(IPC.onMaximizedChange, true))
@@ -231,8 +233,8 @@ if (!app.requestSingleInstanceLock()) {
       return trashMedia(path)
     })
     ipcMain.handle(IPC.showInFolder, (_e, path: string) => shell.showItemInFolder(path))
-    ipcMain.handle(IPC.setFullscreen, (_e, value: boolean) => win().setFullScreen(value))
-    ipcMain.handle(IPC.isFullscreen, () => win().isFullScreen())
+    ipcMain.handle(IPC.setFullscreen, (_e, value: boolean) => setFullscreen(win(), value))
+    ipcMain.handle(IPC.isFullscreen, () => isFullscreen(win()))
     ipcMain.handle(IPC.setTitle, (_e, title: string) => win().setTitle(title))
     ipcMain.on(IPC.startWindowDrag, (e, x: number, y: number) => {
       const w = BrowserWindow.fromWebContents(e.sender)
