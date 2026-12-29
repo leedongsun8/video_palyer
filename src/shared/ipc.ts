@@ -44,6 +44,8 @@ export const IPC = {
   checkForUpdates: 'update:check',
   installUpdate: 'update:install',
   minimizeWindow: 'window:minimize',
+  windowAction: 'window:action',
+  isMaximized: 'window:is-maximized',
   lockStatus: 'lock:status',
   unlock: 'lock:unlock',
   setPassword: 'lock:set-password',
@@ -55,6 +57,7 @@ export const IPC = {
   onPlayerState: 'event:player-state',
   onOpenFiles: 'event:open-files',
   onFullscreenChange: 'event:fullscreen-change',
+  onMaximizedChange: 'event:maximized-change',
   onUpdateStatus: 'event:update-status',
   onLockChange: 'event:lock-change'
 } as const

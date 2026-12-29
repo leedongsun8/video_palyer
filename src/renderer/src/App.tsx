@@ -20,6 +20,7 @@ import { TagDialog } from './components/TagDialog'
 import { VideoTags } from './components/VideoTags'
 import { PlaybackInfo } from './components/PlaybackInfo'
 import { DeckDialog } from './components/DeckDialog'
+import { WindowButtons } from './components/WindowButtons'
 import type { Bookmark } from '@shared/bookmarks'
 import { findNearbyBookmark } from '@shared/bookmarks'
 import { usePlayer } from './hooks/usePlayer'
@@ -68,6 +69,7 @@ export default function App() {
         />
       )}
       {lock.locked && <LockScreen onUnlocked={() => setLock({ ...lock, locked: false })} />}
+      {window.api.embeddedVideo && <WindowButtons />}
     </I18nProvider>
   )
 }

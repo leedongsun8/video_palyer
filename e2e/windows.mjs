@@ -156,12 +156,14 @@ try {
   await sleep(1200)
   await expectVideo('resized', isGreen)
 
-  await winCall(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].maximize())
+  const maxButton = page.locator('.window-buttons button').nth(1)
+  await maxButton.click()
   await sleep(1500)
-  check('최대화', await winCall(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMaximized()), null)
+  check('창 버튼으로 최대화', await winCall(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMaximized()), null)
   await expectVideo('maximized', isGreen)
-  await winCall(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].unmaximize())
+  await maxButton.click()
   await sleep(1000)
+  check('창 버튼으로 이전 크기', !(await winCall(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMaximized())), null)
 
   await page.keyboard.press('f')
   await sleep(2000)
@@ -199,6 +201,10 @@ try {
 
   const trashed = await page.evaluate((p) => window.api.trashMedia(p), red)
   check('재생 중인 파일 삭제', trashed.ok, trashed)
+
+  const closed = new Promise((r) => app.once('close', () => r(true)))
+  await page.locator('.window-close').click().catch(() => undefined)
+  check('창 버튼으로 닫기', await Promise.race([closed, sleep(10000).then(() => false)]), null)
 } catch (e) {
   check('예외 없이 실행', false, String(e))
   await capture('error', [[10, 10]]).catch(() => undefined)

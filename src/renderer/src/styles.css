@@ -58,6 +58,41 @@ button:disabled {
   cursor: none !important;
 }
 
+/* ---------- 창 버튼 ---------- */
+.window-buttons {
+  position: fixed;
+  top: 0;
+  right: 0;
+  height: var(--titlebar-h);
+  display: flex;
+  z-index: 2000;
+  -webkit-app-region: no-drag;
+}
+
+.window-buttons button {
+  width: 46px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: #e6e6e6;
+  cursor: default;
+}
+
+.window-buttons svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
+.window-buttons button:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.window-buttons .window-close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+
 /* ---------- 타이틀바 (창 이동 영역) ---------- */
 .titlebar {
   position: absolute;

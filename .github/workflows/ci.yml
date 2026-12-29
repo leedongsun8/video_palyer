@@ -18,7 +18,14 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - run: sudo apt-get update && sudo apt-get install -y mpv
+      - name: Install mpv
+        timeout-minutes: 8
+        run: |
+          for i in 1 2 3; do
+            sudo timeout 150 env DEBIAN_FRONTEND=noninteractive sh -c 'apt-get update -o Acquire::Retries=3 && apt-get install -y --no-install-recommends mpv' && exit 0
+            sudo dpkg --configure -a || true
+          done
+          exit 1
       - name: E2E
         run: xvfb-run -a npm run test:e2e
 

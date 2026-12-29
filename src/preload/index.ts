@@ -97,6 +97,9 @@ const api = {
   installUpdate: (): Promise<void> => ipcRenderer.invoke(IPC.installUpdate),
 
   minimizeWindow: (): Promise<void> => ipcRenderer.invoke(IPC.minimizeWindow),
+  windowAction: (action: 'minimize' | 'maximize' | 'close'): void => ipcRenderer.send(IPC.windowAction, action),
+  isMaximized: (): Promise<boolean> => ipcRenderer.invoke(IPC.isMaximized),
+  onMaximizedChange: (cb: (value: boolean) => void) => subscribe(IPC.onMaximizedChange, cb),
   getLockStatus: (): Promise<LockStatus> => ipcRenderer.invoke(IPC.lockStatus),
   unlock: (password: string): Promise<boolean> => ipcRenderer.invoke(IPC.unlock, password),
   setPassword: (password: string, current?: string): Promise<PasswordResult> =>

@@ -115,9 +115,8 @@ if (!app.requestSingleInstanceLock()) {
       // mpv가 창 뒤에 그린 영상이 보이도록 Windows에서는 창을 투명하게 만든다
       ...(embedded
         ? { transparent: true, backgroundColor: '#00000000', resizable: true, hasShadow: false }
-        : { backgroundColor: '#000000' }),
+        : { backgroundColor: '#000000', titleBarOverlay: TITLE_BAR }),
       titleBarStyle: 'hidden',
-      titleBarOverlay: TITLE_BAR,
       // 설치본은 exe에 박힌 아이콘을 쓴다
       icon: app.isPackaged ? undefined : join(__dirname, '../../build/icon.png'),
       webPreferences: {
@@ -133,15 +132,10 @@ if (!app.requestSingleInstanceLock()) {
     win.once('ready-to-show', () => win.show())
     trackWindowState(win)
     win.on('minimize', lockNow)
-    win.on('enter-full-screen', () => {
-      // 투명한 창에서는 전체화면에서도 창 버튼이 남는다
-      if (embedded) win.setTitleBarOverlay({ ...TITLE_BAR, height: 0 })
-      win.webContents.send(IPC.onFullscreenChange, true)
-    })
-    win.on('leave-full-screen', () => {
-      if (embedded) win.setTitleBarOverlay(TITLE_BAR)
-      win.webContents.send(IPC.onFullscreenChange, false)
-    })
+    win.on('enter-full-screen', () => win.webContents.send(IPC.onFullscreenChange, true))
+    win.on('leave-full-screen', () => win.webContents.send(IPC.onFullscreenChange, false))
+    win.on('maximize', () => win.webContents.send(IPC.onMaximizedChange, true))
+    win.on('unmaximize', () => win.webContents.send(IPC.onMaximizedChange, false))
     // 화면을 새로 고치면 이전 재생을 멈춘다
     win.webContents.on('did-start-navigation', (e) => {
       if (e.isMainFrame && !e.isSameDocument) player?.command({ type: 'stop', id: 0 })
@@ -261,6 +255,15 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle(IPC.minimizeWindow, () => {
       lockNow()
       win().minimize()
+    })
+    ipcMain.handle(IPC.isMaximized, () => win().isMaximized())
+    ipcMain.on(IPC.windowAction, (_e, action: string) => {
+      const w = win()
+      if (action === 'minimize') w.minimize()
+      else if (action === 'maximize') {
+        if (w.isMaximized()) w.unmaximize()
+        else w.maximize()
+      } else if (action === 'close') w.close()
     })
     ipcMain.handle(IPC.lockStatus, () => lockStatus())
     ipcMain.handle(IPC.unlock, async (_e, password: string) => {
