@@ -1,12 +1,10 @@
-export type PlaybackMode = 'direct' | 'remux' | 'transcode'
-
-/** 변환 재생에 쓰는 영상 인코더. libx264만 CPU, 나머지는 그래픽카드 */
-export type VideoEncoder = 'libx264' | 'h264_nvenc' | 'h264_qsv' | 'h264_amf'
-
 /** 재생 상태 표시용. cpu는 PC 전체 CPU 사용률(0~100) */
 export interface PlaybackStats {
-  encoder: VideoEncoder
   cpu: number
+  /** mpv가 쓰는 하드웨어 디코더. 'no'면 CPU */
+  decoder: string | null
+  dropped: number
+  fps: number
 }
 
 export interface AudioTrackInfo {
@@ -40,8 +38,6 @@ export interface MediaInfo {
   fps?: number
   audioTracks: AudioTrackInfo[]
   subtitleTracks: SubtitleTrackInfo[]
-  /** 처음 시도할 재생 방식 */
-  mode: PlaybackMode
 }
 
 export interface SubtitleFile {
@@ -126,7 +122,7 @@ export interface Settings {
   shuffle: ShuffleMode
   /** 다시 열 때 보던 위치부터 이어서 재생 */
   resumePlayback: boolean
-  /** 변환 재생에 그래픽카드(NVENC 등)를 쓴다. 끄면 항상 CPU로 변환 */
+  /** 그래픽카드로 영상을 디코딩한다. 끄면 CPU로 디코딩. 저장된 설정과 맞추려고 예전 이름을 그대로 쓴다 */
   gpuTranscode: boolean
   subtitleFontSize: number
   /** null이면 effectiveUpdateChannel 규칙을 따른다 */

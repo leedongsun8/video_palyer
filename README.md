@@ -2,7 +2,7 @@
 
 <img src="build/icon.png" width="96" alt="" />
 
-Windows용 설치형 동영상 플레이어입니다. Electron + React + TypeScript로 만들었고, 브라우저가 직접 재생하지 못하는 형식(MKV의 AC3 음성, AVI, HEVC 등)은 앱에 포함된 FFmpeg로 실시간 변환해 재생합니다. 변환 재생은 NVIDIA(NVENC)/Intel(QSV)/AMD(AMF) 그래픽카드 인코더를 자동으로 찾아 쓰고, 쓸 수 없으면 CPU(x264)로 변환합니다. 영상을 열거나 재생 화면을 클릭하면 태그와 함께 5초 동안 오른쪽 위에 재생 정보(방식, 확장자, 코덱, 해상도, 인코더, GPU 설정, CPU 사용률, 프레임, 버퍼링 여부, 버전)가 표시됩니다.
+Windows용 설치형 동영상 플레이어입니다. Electron + React + TypeScript로 만들었고, 재생은 앱에 포함된 mpv 엔진이 맡습니다. MKV의 AC3 음성, AVI, HEVC 같은 형식도 변환 없이 바로 재생하며, 그래픽카드 디코딩을 쓸 수 있으면 자동으로 씁니다. 영상을 열거나 재생 화면을 클릭하면 태그와 함께 5초 동안 오른쪽 위에 재생 정보(확장자, 코덱, 해상도, 디코더, CPU 사용률, 프레임, 재생 상태, 버전)가 표시됩니다.
 
 ## 주요 기능
 
@@ -69,13 +69,13 @@ Windows용 설치형 동영상 플레이어입니다. Electron + React + TypeScr
 
 ## 개발
 
-필요한 것: Node.js 22 이상
+필요한 것: Node.js 22 이상. Windows에서는 `npm run fetch:mpv`로 mpv를 받고, Linux에서는 `mpv`를 설치합니다.
 
 ```bash
 npm install          # 의존성 설치 (FFmpeg 바이너리도 함께 받음)
 npm run dev          # 개발 모드 실행 (화면 코드는 저장하면 바로 반영)
 npm run typecheck    # 타입 검사
-npm test             # 단위 테스트 (자막 파서, 재생 방식 판단)
+npm test             # 단위 테스트 (자막 파서, 화면 배치 계산)
 npm run build        # 빌드
 npm run test:e2e     # 실제 앱을 띄워 전체 기능 확인 (build 후 실행)
 npm run dist:win     # Windows 설치 파일 생성 → release/<버전>/ (Windows에서 실행)
@@ -98,10 +98,10 @@ git push --follow-tags
 
 ```
 src/
-  main/        Electron 메인 프로세스 (창, 파일 접근, FFmpeg, 자동 업데이트)
+  main/        Electron 메인 프로세스 (창, mpv 재생, 파일 접근, FFmpeg, 자동 업데이트)
   preload/     화면에 공개하는 API (window.api)
   renderer/    React 화면
-  shared/      양쪽에서 같이 쓰는 타입, 형식 판단, IPC 채널 이름
+  shared/      양쪽에서 같이 쓰는 타입, mpv 명령, IPC 채널 이름
 e2e/           실제 앱을 띄우는 E2E 테스트와 테스트용 미디어 생성
 build/         아이콘 (icon.svg를 고친 뒤 npm run icon)
 ```
@@ -110,4 +110,4 @@ build/         아이콘 (icon.svg를 고친 뒤 npm run icon)
 
 ## 라이선스 참고
 
-앱에 포함된 FFmpeg 바이너리(`ffmpeg-static`)는 GPL 빌드입니다. 개인 용도로는 문제없지만, 이 앱을 유료로 팔거나 소스 공개 없이 배포하려면 LGPL 빌드로 바꾸는 등 라이선스를 다시 검토해야 합니다.
+앱에 포함된 mpv와 FFmpeg 바이너리(`ffmpeg-static`)는 GPL 빌드입니다. 개인 용도로는 문제없지만, 이 앱을 유료로 팔거나 소스 공개 없이 배포하려면 LGPL 빌드로 바꾸는 등 라이선스를 다시 검토해야 합니다.

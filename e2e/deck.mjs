@@ -43,12 +43,12 @@ await page.waitForFunction(() => document.querySelectorAll('.playlist-item').len
 await sleep(1500)
 
 // ---------- 책갈피: 두 영상에 하나씩 ----------
-await page.evaluate(() => document.querySelector('video').pause())
+await page.evaluate(() => window.__player.pause())
 await page.keyboard.press('b')
 await sleep(300)
 await page.locator('.playlist-item').nth(1).dblclick()
 await sleep(1500)
-await page.evaluate(() => document.querySelector('video').pause())
+await page.evaluate(() => window.__player.pause())
 await page.keyboard.press('b')
 await sleep(300)
 check('현재 영상 책갈피만 보임', (await page.locator('.bookmark-card').count()) === 1, null)
@@ -103,13 +103,13 @@ await sleep(1500)
 check('ESC 두 번 → 밑장빼기 영상 재생', (await title()) === '밑장.mp4', await title())
 check('밑장빼기 중 필터·재생목록·책갈피 모두 접힘', (await collapsedAll()) === 3, await collapsedAll())
 await page.evaluate(() => {
-  const v = document.querySelector('video')
+  const v = window.__player
   v.currentTime = 20
 })
 await sleep(400)
-await page.evaluate(() => document.querySelector('video').pause())
+await page.evaluate(() => window.__player.pause())
 await sleep(400)
-const deckTime = await page.evaluate(() => document.querySelector('video').currentTime)
+const deckTime = await page.evaluate(() => window.__player.currentTime)
 await app.close()
 
 // 재시작 → 밑장빼기 그대로
@@ -117,7 +117,7 @@ await launch()
 await sleep(2500)
 check('재시작 후에도 밑장빼기 영상', (await title()) === '밑장.mp4', await title())
 check('재시작 후에도 패널 접힘', (await collapsedAll()) === 3, await collapsedAll())
-const resumed = await page.evaluate(() => document.querySelector('video').currentTime)
+const resumed = await page.evaluate(() => window.__player.currentTime)
 check('밑장빼기 영상 이어보기', deckTime > 10 && resumed >= deckTime - 1.5, { deckTime, resumed })
 
 // 마우스 좌+우 동시 → 원래 영상으로

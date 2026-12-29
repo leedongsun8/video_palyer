@@ -13,6 +13,7 @@ export const IPC = {
   getDeckState: 'deck:get',
   setDeckState: 'deck:set',
   playbackStats: 'media:playback-stats',
+  playerCommand: 'player:command',
   readSubtitle: 'subtitle:read',
   findSubtitle: 'subtitle:find-external',
   extractSubtitle: 'subtitle:extract-embedded',
@@ -51,10 +52,9 @@ export const IPC = {
   importBackup: 'backup:import',
   openBackupFolder: 'backup:open-folder',
   // main → renderer
+  onPlayerState: 'event:player-state',
   onOpenFiles: 'event:open-files',
   onFullscreenChange: 'event:fullscreen-change',
   onUpdateStatus: 'event:update-status',
   onLockChange: 'event:lock-change'
 } as const
-
-export const MEDIA_SCHEME = 'vp-media'

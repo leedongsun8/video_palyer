@@ -98,7 +98,6 @@ export function Controls(props: Props) {
       <SeekBar
         currentTime={player.currentTime}
         duration={player.duration}
-        bufferedEnd={player.bufferedEnd}
         onSeek={player.seek}
         preview={
           hasVideo

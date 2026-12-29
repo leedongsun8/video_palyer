@@ -1,4 +1,4 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { constants, setPriority } from 'node:os'
 import ffmpegStatic from 'ffmpeg-static'
 import ffprobeStatic from 'ffprobe-static'
@@ -19,7 +19,7 @@ export async function runFfmpeg(args: string[]): Promise<string> {
   return (await collect(FFMPEG_PATH, args)).toString('utf8')
 }
 
-/** lowPriority: 재생 중인 변환을 방해하지 않도록 백그라운드 우선순위로 실행 */
+/** lowPriority: 재생을 방해하지 않도록 백그라운드 우선순위로 실행 */
 export function runFfmpegBinary(args: string[], timeoutMs?: number, lowPriority = false): Promise<Buffer> {
   return collect(FFMPEG_PATH, args, timeoutMs, lowPriority)
 }
@@ -35,13 +35,8 @@ export function setProcessPriority(pid: number | undefined, priority: number): v
 }
 
 export const PRIORITY = {
-  background: constants.priority.PRIORITY_BELOW_NORMAL,
-  playback: constants.priority.PRIORITY_ABOVE_NORMAL
+  background: constants.priority.PRIORITY_BELOW_NORMAL
 } as const
-
-export function spawnFfmpeg(args: string[]): ChildProcessWithoutNullStreams {
-  return spawn(FFMPEG_PATH, args, { windowsHide: true })
-}
 
 function collect(bin: string, args: string[], timeoutMs?: number, lowPriority = false): Promise<Buffer> {
   return new Promise((resolve, reject) => {

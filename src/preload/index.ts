@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { IPC } from '@shared/ipc'
 import type { Bookmark } from '@shared/bookmarks'
 import type { DeckState } from '@shared/types'
+import type { MpvCommand, MpvState } from '@shared/mpv'
 import type {
   BackupResult,
   FilterCatalog,
@@ -24,6 +25,11 @@ function subscribe<T>(channel: string, cb: (value: T) => void): () => void {
 
 /** renderer가 사용할 수 있는 기능 전체. renderer는 Node/Electron에 직접 접근하지 않는다. */
 const api = {
+  /** Windows에서는 mpv 영상이 투명한 화면 뒤에 그려진다 */
+  embeddedVideo: process.platform === 'win32',
+  testMode: process.argv.includes('--vp-test'),
+  playerCommand: (cmd: MpvCommand): void => ipcRenderer.send(IPC.playerCommand, cmd),
+  onPlayerState: (cb: (state: MpvState) => void) => subscribe(IPC.onPlayerState, cb),
   openFilesDialog: (): Promise<string[]> => ipcRenderer.invoke(IPC.openFilesDialog),
   openFolderDialog: (): Promise<string[]> => ipcRenderer.invoke(IPC.openFolderDialog),
   openSubtitleDialog: (): Promise<string | null> => ipcRenderer.invoke(IPC.openSubtitleDialog),

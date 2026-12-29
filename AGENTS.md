@@ -13,7 +13,8 @@ AI 코딩 도구(Claude Code, Cursor, Codex 등)와 사람이 이 저장소에�
 ## 기술 스택
 
 - Electron 45, electron-vite 5, Vite 7, React 19, TypeScript (strict)
-- `ffmpeg-static`, `ffprobe-static`: 앱에 포함되는 FFmpeg 바이너리
+- mpv: 재생 엔진. `scripts/fetch-mpv.mjs`가 Windows용 mpv를 받아 설치 파일에 넣는다
+- `ffmpeg-static`, `ffprobe-static`: 미디어 분석, 썸네일, 자막 추출에 쓰는 FFmpeg 바이너리
 - `electron-builder` (NSIS 설치 파일, 파일 연결), `electron-updater` (GitHub Releases)
 - 테스트: Vitest(단위), Playwright `_electron`(E2E)
 - 상태 관리 라이브러리, CSS 프레임워크, i18n 라이브러리는 쓰지 않는다. 필요해지기 전에는 의존성을 늘리지 않는다.
@@ -22,7 +23,8 @@ AI 코딩 도구(Claude Code, Cursor, Codex 등)와 사람이 이 저장소에�
 
 ```
 src/main/index.ts        앱 시작, 단일 인스턴스, 창 생성, IPC 핸들러 등록, 실행 인자(파일 연결)
-src/main/media.ts        ffprobe 분석, vp-media:// 프로토콜(파일 직접 제공 / FFmpeg 스트림)
+src/main/mpv.ts          mpv 프로세스 실행과 IPC 제어
+src/main/media.ts        ffprobe 분석
 src/main/ffmpeg.ts       ffmpeg/ffprobe 경로(asar.unpacked 보정)와 실행 도우미
 src/main/subtitles.ts    외부 자막 찾기, 내장 자막 추출
 src/main/thumbnails.ts   탐색 바 미리보기 썸네일 (FFmpeg로 키프레임 한 장을 JPEG로)
@@ -31,10 +33,10 @@ src/main/updater.ts      자동 업데이트
 src/preload/index.ts     window.api 정의 (renderer가 쓸 수 있는 유일한 통로)
 src/shared/ipc.ts        IPC 채널 이름 상수
 src/shared/types.ts      공용 타입 (MediaInfo, Settings …)
-src/shared/formats.ts    확장자 목록, 재생 방식 판단(decidePlaybackMode)
-src/shared/media-url.ts  vp-media:// URL 생성
+src/shared/formats.ts    확장자 목록
+src/shared/mpv.ts        mpv 명령·상태 타입, 음량과 화면 배치 계산
 src/renderer/src/App.tsx               화면 전체 상태: 재생목록, 이어보기, 단축키, 드래그앤드롭
-src/renderer/src/hooks/usePlayer.ts    <video> 제어, 재생 방식 전환/대체, 탐색
+src/renderer/src/hooks/usePlayer.ts    mpv 재생 제어, 탐색, 재생 위치
 src/renderer/src/hooks/useSubtitles.ts 자막 소스 목록, 자동 선택, 싱크
 src/renderer/src/hooks/useSeekPreview.ts 미리보기 요청(한 번에 하나, 시간 구간별 캐시)
 src/renderer/src/lib/subtitles.ts      자막 디코딩(CP949)/파싱 (SMI, SRT, VTT, ASS)
@@ -44,18 +46,15 @@ src/renderer/src/components/           Controls, SeekBar, Menu, PlaylistPanel, H
 
 ## 재생 방식 (가장 중요한 설계)
 
-`<video>` 하나로 세 가지 방식을 쓴다. 판단은 `src/shared/formats.ts`.
+모든 영상은 mpv가 직접 디코딩하고 그린다. 변환이나 스트리밍은 하지 않는다.
 
-| 방식 | 언제 | 어떻게 |
-| --- | --- | --- |
-| `direct` | Chromium이 컨테이너·코덱을 모두 지원 (MP4/H.264/AAC, WebM, MP3 …) | `vp-media://direct/?path=` 가 파일을 Range 요청으로 제공 |
-| `remux` | 영상 코덱은 지원하지만 음성/컨테이너가 안 됨 (MKV+AC3/DTS 등) | FFmpeg가 영상은 복사, 음성은 AAC로 바꿔 fragmented MP4로 스트리밍 |
-| `transcode` | 영상 코덱부터 미지원 (MPEG-4 Part 2, WMV, VC-1 …) | FFmpeg가 CPU로 디코딩하고 H.264(최대 1080p)로 실시간 인코딩. 인코딩은 그래픽카드가 되면 NVENC/QSV/AMF |
-
-- 스트림 방식에서는 `<video>`의 시간이 0부터 시작한다. 실제 위치 = `start + video.currentTime`. 스트림은 `video.src`로 바로 열지 않고 MediaSource로 받아, 앞뒤 약 1분을 미리 담아 둔다. 그 구간 안의 점프는 스트림을 다시 열지 않는다. 구간 밖으로 탐색하면 `start`를 바꿔 스트림을 새로 연다 (`usePlayer.seek`). 다시 여는 동안에는 이전 장면을 유지하고 로딩 아이콘을 바로 띄우지 않는다.
-- 재생 중 오류가 나거나 영상 크기가 0이면(코덱 미지원) `fallbackMode`로 다음 방식을 시도한다. HEVC는 하드웨어 디코더가 있으면 direct, 없으면 transcode로 넘어간다.
-- 동시에 하나의 FFmpeg 스트림만 유지한다 (`killActiveStream`).
-- direct 모드는 첫 번째 오디오 트랙만 나오므로, 다른 트랙을 고르면 remux로 연다.
+- `src/main/mpv.ts`가 앱이 켜져 있는 동안 mpv 프로세스 하나를 띄우고 JSON IPC로 조작한다. 상태는 `event:player-state`로 renderer에 보낸다.
+- Windows에서는 `BrowserWindow`를 투명하게 만들고 mpv를 `--wid`로 그 창에 붙인다. 영상은 HTML 뒤에 그려지므로 영상 영역(`.stage`, `.video`)은 투명해야 하고, 옆 패널은 불투명해야 한다.
+- 영상 위치와 확대는 `useMpvView`가 `.stage` 크기와 확대 상태를 mpv의 `video-margin-ratio-*`, `video-zoom`, `video-pan-*`로 바꿔 보낸다.
+- 재생마다 `id`를 붙여 이전 파일의 늦은 알림을 거른다. 탐색도 번호를 붙여 탐색 직전 위치로 되돌아가지 않게 한다.
+- 자막은 기존처럼 HTML로 그린다. mpv 자막은 꺼 둔다.
+- `Settings.gpuTranscode`는 하드웨어 디코딩(`--hwdec`) 설정이다. 저장된 설정과 맞추려고 예전 이름을 쓴다.
+- Linux 개발 환경에서는 mpv를 `--vo=null`로 돌려 재생 동작만 확인한다. 실제 화면 합성은 Windows CI의 `e2e/windows.mjs`가 확인한다.
 
 ## 작업 규칙
 
@@ -74,6 +73,8 @@ npm run typecheck
 npm test
 npm run build && npm run test:e2e   # Linux에서는 화면이 없으면 xvfb-run -a 를 앞에 붙인다
 ```
+
+Linux에서 E2E를 돌리려면 mpv가 설치되어 있어야 한다(`sudo apt-get install mpv`). E2E는 `window.__player`로 재생 상태를 읽고 조작한다.
 
 `e2e/smoke.mjs`는 테스트용 미디어(MP4+CP949 SMI, MKV+AC3+내장자막+오디오 2개, AVI, HEVC, MP3)를 만들어 실제 앱으로 재생·자막·탐색·이어보기·단축키를 확인한다. 새 기능을 넣으면 여기에도 확인 단계를 추가한다. `SHOTS=1`이면 `e2e/output/`에 스크린샷을 남긴다.
 

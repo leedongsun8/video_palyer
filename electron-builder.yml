@@ -19,6 +19,11 @@ asarUnpack:
   - '**/node_modules/ffmpeg-static/**'
   - '**/node_modules/ffprobe-static/**'
 
+extraResources:
+  - from: vendor/mpv
+    to: mpv
+    filter: [mpv.exe, vulkan-1.dll]
+
 win:
   target:
     - target: nsis

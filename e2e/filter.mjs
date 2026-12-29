@@ -96,7 +96,7 @@ await sleep(200)
 
 await openFolder()
 await page.waitForSelector('.playlist-item')
-await page.waitForFunction(() => !!document.querySelector('video')?.src)
+await page.waitForFunction(() => !!window.__player?.src)
 await sleep(500)
 
 // 필터(줄) / 태그(칩) 만들기 — 표에서 바로 편집
@@ -235,14 +235,14 @@ check(
 
 // 재생 화면을 한 번 클릭하면 태그가 5초 동안 다시 보임(재생 상태는 그대로)
 await page.waitForFunction(() => !document.querySelector('.video-tags'), null, { timeout: 8000 })
-const pausedBefore = await page.evaluate(() => document.querySelector('video').paused)
+const pausedBefore = await page.evaluate(() => window.__player.paused)
 await page.mouse.click(stageBox.x + stageBox.width / 2, stageBox.y + stageBox.height / 2 - 60)
 await sleep(300)
 const tagsShown = await page.evaluate(() => [...document.querySelectorAll('.video-tags .tag-chip')].map((e) => e.textContent))
 check('화면 클릭 → 영상의 태그가 보임', tagsShown.includes('일본') && tagsShown.includes('숙녀') && tagsShown.includes('중년'), tagsShown)
 const infoOnClick = await page.evaluate(() => document.querySelector('.playback-info')?.textContent ?? '')
-check('화면 클릭 → 오른쪽 위에 재생 정보(형식/코덱/해상도)도 보임', /직접 재생|리먹스|변환/.test(infoOnClick) && /\d+×\d+/.test(infoOnClick), infoOnClick)
-check('클릭해도 재생/일시정지는 그대로', (await page.evaluate(() => document.querySelector('video').paused)) === pausedBefore, null)
+check('화면 클릭 → 오른쪽 위에 재생 정보(형식/코덱/해상도)도 보임', /mpv 재생/.test(infoOnClick) && /\d+×\d+/.test(infoOnClick), infoOnClick)
+check('클릭해도 재생/일시정지는 그대로', (await page.evaluate(() => window.__player.paused)) === pausedBefore, null)
 await page.waitForFunction(() => !document.querySelector('.video-tags'), null, { timeout: 8000 })
 check('5초 뒤 태그가 사라짐', true, null)
 

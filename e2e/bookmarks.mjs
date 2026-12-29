@@ -34,14 +34,14 @@ const open = (p) =>
     BrowserWindow.getAllWindows()[0].webContents.send('event:open-files', paths)
   }, [p])
 const cards = () => page.evaluate(() => [...document.querySelectorAll('.bookmark-card')].map((c) => c.getAttribute('data-time')))
-const currentTime = () => page.evaluate(() => document.querySelector('video').currentTime)
+const currentTime = () => page.evaluate(() => window.__player.currentTime)
 
 await open(video)
-await page.waitForSelector('video')
+await page.waitForSelector('.video')
 for (let i = 0; i < 40 && !((await currentTime()) > 0.5); i++) await sleep(250)
 
 // 1) B 키로 현재 위치 추가
-await page.evaluate(() => document.querySelector('video').pause())
+await page.evaluate(() => window.__player.pause())
 await page.keyboard.press('b')
 await sleep(400)
 let list = await cards()
@@ -56,7 +56,7 @@ list = await cards()
 check('진행바 우클릭으로 책갈피 추가', list.length === 2, list)
 
 // 3) 거의 같은 위치는 중복 추가하지 않음
-await page.evaluate(() => document.querySelector('video').pause())
+await page.evaluate(() => window.__player.pause())
 await page.keyboard.press('b')
 await sleep(150)
 await page.keyboard.press('b')

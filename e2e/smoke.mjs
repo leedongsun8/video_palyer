@@ -30,7 +30,7 @@ const app = await electron.launch({
 })
 const page = await app.firstWindow()
 page.on('pageerror', (e) => console.log('[pageerror]', e))
-await page.waitForSelector('video')
+await page.waitForSelector('.video')
 const shot = async (name) => {
   if (process.env.SHOTS) await page.screenshot({ path: join(OUT, `${name}.png`) })
 }
@@ -38,7 +38,7 @@ const shot = async (name) => {
 // 한국어 UI로 고정
 await page.evaluate(() => window.api.setSettings({ language: 'ko' }))
 await page.reload()
-await page.waitForSelector('video')
+await page.waitForSelector('.video')
 // reload로 실행 인자 파일이 소비되었으므로 다시 연다
 await app.evaluate(({ BrowserWindow }, paths) => {
   BrowserWindow.getAllWindows()[0].webContents.send('event:open-files', paths)
@@ -61,9 +61,9 @@ await page.evaluate(() => {
 
 const state = () =>
   page.evaluate(() => {
-    const v = document.querySelector('video')
+    const v = window.__player
     return {
-      src: v.currentSrc.split('?')[0],
+      src: v.src,
       t: Number(v.currentTime.toFixed(2)),
       paused: v.paused,
       w: v.videoWidth,
@@ -90,12 +90,6 @@ async function waitFor(pred, timeout = 20000) {
   return s
 }
 const playing = (s) => !s.paused && s.t > 0.5
-const srcParam = (name) =>
-  page.evaluate((n) => {
-    const v = document.querySelector('video')
-    const src = v.dataset.mediaUrl || v.currentSrc
-    return new URL(src).searchParams.get(n)
-  }, name)
 
 async function moveTo(locator) {
   const box = await locator.boundingBox()
@@ -149,7 +143,7 @@ async function previewAt(fraction, previousSrc = null) {
 try {
   // 1) MP4 + 외부 SMI 자막
   let s = await waitFor((s) => playing(s) && s.sub)
-  check('MP4 바로 재생(direct)', playing(s) && s.src.startsWith('vp-media://direct') && s.items === 1, s)
+  check('MP4 재생', playing(s) && s.src === FILES.mp4 && s.items === 1, s)
   check('외부 SMI(CP949) 자막 자동 표시', s.sub === '안녕하세요, 외부 SMI 자막입니다', s)
   await shot('01-mp4')
   s = await waitFor((s) => s.sub?.includes('CP949'), 8000)
@@ -177,7 +171,7 @@ try {
   await sleep(400)
   s = await state()
   check('→ 5초 앞으로', s.t - before >= 4.5, { before, ...s })
-  await page.evaluate(() => (document.querySelector('video').currentTime = 20))
+  await page.evaluate(() => (window.__player.currentTime = 20))
   await sleep(1200)
 
   // 3) 파일 연결(더블클릭)/두 번째 실행으로 들어온 파일들
@@ -186,8 +180,8 @@ try {
   }, [FILES.mkv, FILES.avi, FILES.hevc, FILES.mp3])
   s = await waitFor((s) => s.title === '02 MKV AC3.mkv' && playing(s))
   check(
-    'MKV(AC3) remux 재생 + 변환 배지',
-    playing(s) && (await srcParam('mode')) === 'remux' && s.items === 5,
+    'MKV(AC3) 재생',
+    playing(s) && s.src === FILES.mkv && s.items === 5,
     s
   )
   await shot('02-mkv')
@@ -205,63 +199,41 @@ try {
   await shot('05-audio-menu')
   await clickMenu('Commentary')
   s = await waitFor((s) => playing(s), 10000)
-  check('오디오 트랙 2(Commentary) 전환', (await srcParam('audio')) === '1' && playing(s), s)
+  check('오디오 트랙 2(Commentary) 전환', (await page.evaluate(() => window.__player.audioIndex)) === 1 && playing(s), s)
 
   await seekBarTo(0.5)
   s = await waitFor((s) => playing(s) && !!s.time?.startsWith('00:4'), 10000)
-  check('remux 탐색(45초)', !!s.time?.startsWith('00:4'), s)
+  check('MKV 탐색(45초)', !!s.time?.startsWith('00:4'), s)
 
-  // 4) AVI → 실시간 변환
+  // 4) AVI
   await page.keyboard.press('PageDown')
   s = await waitFor((s) => s.title === '03 옛날 AVI.avi' && playing(s))
-  check('AVI(MPEG-4) 실시간 변환 재생', playing(s) && (await srcParam('mode')) === 'transcode' && s.w === 640, s)
+  check('AVI(MPEG-4) 재생', playing(s) && s.src === FILES.avi && s.w === 640, s)
   await shot('06-avi')
-  // 앞으로 받아 둔 구간 안의 5초 점프는 스트림을 다시 열지 않고, 검은 화면·로딩도 없어야 한다
-  let ahead = 0
-  for (let i = 0; i < 40; i++) {
-    ahead = await page.evaluate(() => {
-      const v = document.querySelector('video')
-      if (!v.buffered.length) return 0
-      return v.buffered.end(v.buffered.length - 1) - v.currentTime
-    })
-    if (ahead > 8) break
-    await sleep(250)
+  // 재생 정보가 태그처럼 5초 동안 오른쪽에 보임
+  let info = ''
+  for (let i = 0; i < 40 && !/디코더(CPU|GPU)/.test(info); i++) {
+    info = await page.evaluate(() => document.querySelector('.playback-info')?.textContent ?? '')
+    if (!/디코더(CPU|GPU)/.test(info)) await sleep(250)
   }
-  const beforeJump = await page.evaluate(() => {
-    const v = document.querySelector('video')
-    return { t: v.currentTime, start: new URL(v.dataset.mediaUrl || v.currentSrc).searchParams.get('start'), w: v.videoWidth }
-  })
+  check('오른쪽에 재생 정보(디코더/CPU) 표시', /mpv 재생/.test(info) && /디코더(CPU|GPU)/.test(info) && /CPU\d+%/.test(info), info)
+
+  // 5초 점프는 로딩 아이콘 없이 바로 이동해야 한다
+  const beforeJump = await page.evaluate(() => window.__player.currentTime)
   await page.keyboard.press('ArrowRight')
   let flashed = false
   let jump = null
   for (let i = 0; i < 12; i++) {
-    jump = await page.evaluate(() => {
-      const v = document.querySelector('video')
-      return {
-        t: v.currentTime,
-        w: v.videoWidth,
-        spinner: !!document.querySelector('.spinner'),
-        start: new URL(v.dataset.mediaUrl || v.currentSrc).searchParams.get('start')
-      }
-    })
-    if (jump.spinner || jump.w === 0) flashed = true
-    if (jump.t > beforeJump.t + 3.5) break
+    jump = await page.evaluate(() => ({
+      t: window.__player.currentTime,
+      spinner: !!document.querySelector('.spinner')
+    }))
+    if (jump.spinner) flashed = true
     await sleep(40)
   }
-  check(
-    '변환 재생 5초 점프가 검은 화면·로딩 없이 바로 이동',
-    ahead > 8 && !flashed && jump && jump.w > 0 && jump.start === beforeJump.start && jump.t > beforeJump.t + 3.5,
-    { ahead, beforeJump, jump, flashed }
-  )
-  // 변환 재생 정보가 태그처럼 5초 동안 오른쪽에 보임
-  let info = ''
-  for (let i = 0; i < 40 && !/변환 재생/.test(info); i++) {
-    info = await page.evaluate(() => document.querySelector('.playback-info')?.textContent ?? '')
-    if (!/변환 재생/.test(info)) await sleep(250)
-  }
-  check('변환 재생 시 오른쪽에 재생 정보(인코더/CPU) 표시', /변환 재생/.test(info) && /CPU\(x264\)|GPU/.test(info) && /CPU\d+%/.test(info), info)
+  check('5초 점프가 로딩 없이 바로 이동', !flashed && jump && jump.t > beforeJump + 3.5, { beforeJump, jump, flashed })
 
-  // 탐색 바 미리보기 썸네일 (변환 재생 파일에서도 동작해야 함)
+  // 탐색 바 미리보기 썸네일
   const p1 = await previewAt(0.25)
   check('탐색 바 미리보기 썸네일 표시', p1.w === 320 && p1.time === '00:11', p1)
   await shot('06b-seek-preview')
@@ -269,17 +241,16 @@ try {
   check('마우스를 옮기면 미리보기 갱신', p2.w === 320 && p2.src !== p1.src && p2.time === '00:33', p2)
   await page.mouse.move(640, 300, { steps: 5 })
 
-  // 5) HEVC → 하드웨어 디코딩이 없으면 변환으로 대체
+  // 5) HEVC
   await page.keyboard.press('PageDown')
   s = await waitFor((s) => s.title === '04 HEVC.mkv' && playing(s) && s.w > 0, 30000)
-  const hevcMode = (await srcParam('mode')) ?? 'direct'
-  check(`HEVC 재생 (방식: ${hevcMode})`, playing(s) && s.w === 1280, s)
+  check('HEVC 재생', playing(s) && s.w === 1280, s)
   await shot('07-hevc')
 
   // 6) MP3
   await page.keyboard.press('PageDown')
   s = await waitFor((s) => s.title === '05 음악.mp3' && playing(s))
-  check('MP3 재생', playing(s) && s.src.startsWith('vp-media://direct'), s)
+  check('MP3 재생', playing(s) && s.src === FILES.mp3, s)
   const p3 = await previewAt(0.5)
   check('음악 파일은 썸네일 없이 시간만 표시', !p3.card && p3.src === null, p3)
   await shot('08-mp3')
@@ -298,7 +269,7 @@ try {
   // 7-1) 탐색 단축키: Shift 30초, Ctrl 1분, Alt 1프레임
   await page.keyboard.press('Space')
   await sleep(200)
-  const setTime = (t) => page.evaluate((t) => (document.querySelector('video').currentTime = t), t)
+  const setTime = (t) => page.evaluate((t) => (window.__player.currentTime = t), t)
   await setTime(5)
   await sleep(300)
   await page.keyboard.press('Shift+ArrowRight')
@@ -387,6 +358,11 @@ try {
   await page.keyboard.press('f')
   await sleep(800)
   check('F 전체화면 종료', !(await isFs()))
+
+  // 9) 영상이 끝나면 다음 영상으로
+  await setTime(59.4)
+  s = await waitFor((s) => s.title === '02 MKV AC3.mkv' && !s.paused && s.t > 0.3, 10000)
+  check('영상이 끝나면 다음 영상 재생', s.title === '02 MKV AC3.mkv' && !s.paused, s)
 } finally {
   await app.close()
   rmSync(userData, { recursive: true, force: true })
