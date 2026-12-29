@@ -58,6 +58,41 @@ button:disabled {
   cursor: none !important;
 }
 
+/* ---------- 창 버튼 ---------- */
+.window-buttons {
+  position: fixed;
+  top: 0;
+  right: 0;
+  height: var(--titlebar-h);
+  display: flex;
+  z-index: 2000;
+  -webkit-app-region: no-drag;
+}
+
+.window-buttons button {
+  width: 46px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: #e6e6e6;
+  cursor: default;
+}
+
+.window-buttons svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
+.window-buttons button:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.window-buttons .window-close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+
 /* ---------- 타이틀바 (창 이동 영역) ---------- */
 .titlebar {
   position: absolute;
@@ -121,8 +156,19 @@ button:disabled {
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: contain;
   background: #000;
+}
+
+/* 창 뒤에 그려지는 mpv 영상이 보이도록 영상 영역을 비운다 */
+.embedded-video,
+.embedded-video .app,
+.embedded-video .stage,
+.embedded-video .video {
+  background: transparent;
+}
+
+.embedded-video .app:not(.fullscreen) .playlist-slot.playlist {
+  background: var(--bg);
 }
 
 .audio-only {
@@ -456,17 +502,12 @@ button:disabled {
   height: 10px;
 }
 
-.seekbar-buffered,
 .seekbar-progress {
   position: absolute;
   left: 0;
   top: 0;
   bottom: 0;
   border-radius: inherit;
-}
-
-.seekbar-buffered {
-  background: rgba(255, 255, 255, 0.3);
 }
 
 .seekbar-progress {
@@ -1711,17 +1752,6 @@ body.resizing-y * {
 
 .playback-info.busy {
   background: rgba(90, 20, 20, 0.75);
-}
-
-/* 탐색 중 이전 장면을 붙잡아 두는 덮개 */
-.seek-freeze {
-  visibility: hidden;
-  pointer-events: none;
-  background: transparent;
-}
-
-.seek-freeze.on {
-  visibility: visible;
 }
 
 /* ---------- 접은 창: 제목줄만 남기고 실제로 접는다 ---------- */

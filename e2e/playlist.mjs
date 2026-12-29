@@ -51,8 +51,8 @@ const state = () =>
     seen: [...document.querySelectorAll('.playlist-item.seen .playlist-name')].map((e) => e.textContent),
     osd: document.querySelector('.osd')?.textContent ?? null,
     dialog: document.querySelector('.delete-dialog')?.textContent ?? null,
-    paused: document.querySelector('video').paused,
-    t: document.querySelector('video').currentTime
+    paused: window.__player.paused,
+    t: window.__player.currentTime
   }))
 async function waitTitle(pred, timeout = 10000) {
   const start = Date.now()
@@ -204,7 +204,7 @@ check(
 )
 
 // 9. 껐다 켜도 재생목록 유지. 보던 영상은 보던 곳에서 일시정지로 열리고, 그사이 지운 파일은 빠진다
-await page.evaluate(() => (document.querySelector('video').currentTime = 20))
+await page.evaluate(() => (window.__player.currentTime = 20))
 await sleep(500)
 s = await state()
 const listBefore = s.items

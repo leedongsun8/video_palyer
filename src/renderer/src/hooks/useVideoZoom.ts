@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { NO_ZOOM, clampZoom, panBy, zoomAt, type Size, type ZoomState } from '../lib/zoom'
 
 /**
@@ -7,12 +7,14 @@ import { NO_ZOOM, clampZoom, panBy, zoomAt, type Size, type ZoomState } from '..
  */
 export function useVideoZoom(
   stageRef: RefObject<HTMLElement | null>,
-  videoRef: RefObject<HTMLVideoElement | null>,
+  video: Size,
   enabled: boolean,
   resetKey: unknown
 ) {
   const [zoom, setZoom] = useState<ZoomState>(NO_ZOOM)
   const zoomRef = useRef(zoom)
+  const videoRef = useRef(video)
+  videoRef.current = video
 
   const commit = useCallback((next: ZoomState): ZoomState => {
     zoomRef.current = next
@@ -22,13 +24,12 @@ export function useVideoZoom(
 
   const measure = useCallback((): { stage: Size; video: Size } | null => {
     const s = stageRef.current
-    const v = videoRef.current
-    if (!s || !v) return null
+    if (!s) return null
     return {
       stage: { width: s.clientWidth, height: s.clientHeight },
-      video: { width: v.videoWidth, height: v.videoHeight }
+      video: videoRef.current
     }
-  }, [stageRef, videoRef])
+  }, [stageRef])
 
   const update = useCallback(
     (fn: (z: ZoomState, stage: Size, video: Size) => ZoomState): ZoomState => {
@@ -74,11 +75,6 @@ export function useVideoZoom(
     return () => ro.disconnect()
   }, [stageRef, update])
 
-  const style: CSSProperties | undefined =
-    zoom.scale > 1
-      ? { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`, transformOrigin: '0 0' }
-      : undefined
-
   return {
     zoom,
     zoomed: zoom.scale > 1,
@@ -86,7 +82,6 @@ export function useVideoZoom(
     zoomAtPoint,
     zoomCenter,
     pan,
-    reset,
-    style
+    reset
   }
 }

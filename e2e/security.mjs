@@ -139,12 +139,12 @@ await openFolder()
 await page.waitForSelector('.playlist-item')
 await page.locator('.playlist-item').first().dblclick()
 await page.waitForFunction(() => {
-  const v = document.querySelector('video')
+  const v = window.__player
   return v && !v.paused && v.currentTime > 0.2
 }, null, { timeout: 15000 })
 await page.keyboard.press('Escape')
 await page.waitForSelector('.lock-screen')
-const afterEsc = await page.evaluate(() => ({ paused: document.querySelector('video').paused }))
+const afterEsc = await page.evaluate(() => ({ paused: window.__player.paused }))
 check('ESC → 재생 일시정지', afterEsc.paused === true, afterEsc)
 check('ESC → 다시 잠금 화면', (await page.locator('.lock-screen').count()) === 1, null)
 const minimized = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMinimized())
@@ -153,7 +153,7 @@ await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].resto
 await page.waitForSelector('.lock-input')
 await page.keyboard.press('Space')
 await sleep(300)
-check('잠긴 동안 스페이스로 재생되지 않음', (await page.evaluate(() => document.querySelector('video').paused)) === true, null)
+check('잠긴 동안 스페이스로 재생되지 않음', (await page.evaluate(() => window.__player.paused)) === true, null)
 await page.fill('.lock-input', 'sage1234')
 await page.keyboard.press('Enter')
 await page.waitForSelector('.lock-screen', { state: 'detached' })

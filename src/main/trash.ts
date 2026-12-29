@@ -1,6 +1,5 @@
 import { shell } from 'electron'
 import type { TrashResult } from '@shared/types'
-import { releaseFile } from './media'
 import { clearResume, clearSeen, clearVideoTags } from './store'
 import { findExternalSubtitles } from './subtitles'
 import { sidecarIfExists } from './tags'
@@ -22,7 +21,6 @@ async function trashWithRetry(path: string, attempts = 8): Promise<void> {
 
 /** 영상과 같은 이름의 자막 파일까지 휴지통으로 보낸다 */
 export async function trashMedia(path: string): Promise<TrashResult> {
-  releaseFile(path)
   const subtitles = await findExternalSubtitles(path)
   const sidecar = sidecarIfExists(path)
   try {

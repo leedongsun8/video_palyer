@@ -5,8 +5,9 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'e
 import { IPC } from '@shared/ipc'
 import { isMediaPath, MEDIA_EXTENSIONS, SUBTITLE_EXTENSIONS } from '@shared/formats'
 import type { DeckState,  FilterCatalog, LockStatus, PasswordResult, SavedPlaylist, Settings } from '@shared/types'
-import { getMediaInfo, getPlaybackStats, handleMediaProtocol, killActiveStream, registerMediaScheme } from './media'
-import { detectEncoder, setGpuEnabled } from './encoders'
+import type { MpvCommand } from '@shared/mpv'
+import { getMediaInfo } from './media'
+import { MpvEngine } from './mpv'
 import { getThumbnail } from './thumbnails'
 import { extractEmbeddedSubtitle, findExternalSubtitles, readSubtitleBytes } from './subtitles'
 import {
@@ -35,16 +36,18 @@ import { expandPaths } from './expandPaths'
 import { trashMedia } from './trash'
 import { applyUpdateChannel, checkForUpdates, initUpdater, installUpdate } from './updater'
 import { endWindowDrag, startWindowDrag } from './windowDrag'
+import { isFullscreen, setFullscreen, trackFullscreen } from './fullscreen'
 
 // E2E 테스트가 실제 사용자 설정/이어보기 기록을 건드리지 않도록 분리
 if (process.env['VP_USER_DATA']) app.setPath('userData', process.env['VP_USER_DATA'])
 
-registerMediaScheme()
+const TITLE_BAR = { color: '#00000000', symbolColor: '#e6e6e6', height: 36 }
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   let mainWindow: BrowserWindow | null = null
+  let player: MpvEngine | null = null
   // 화면이 준비되기 전에 들어온 파일(더블클릭으로 실행 등). 화면이 준비되면 가져간다.
   let pendingFiles = filesFromArgv(process.argv)
   /** 비밀번호를 설정했으면 실행 직후와 최소화한 뒤에는 잠긴다 */
@@ -80,42 +83,49 @@ if (!app.requestSingleInstanceLock()) {
     nativeTheme.themeSource = 'dark'
     Menu.setApplicationMenu(null)
     initStore()
-    setGpuEnabled(getSettings().gpuTranscode)
     locked = isLockEnabled()
     void runAutoBackup()
-    handleMediaProtocol()
-    void detectEncoder()
     registerIpc()
-    mainWindow = createWindow()
+    const win = createWindow()
+    mainWindow = win
+    player = new MpvEngine(win, getSettings().gpuTranscode, (state) => {
+      if (!win.isDestroyed()) win.webContents.send(IPC.onPlayerState, state)
+    })
+    void player.start().catch((e: unknown) => console.error('[mpv]', e))
+    win.on('closed', () => player?.close())
     initUpdater(mainWindow)
   })
 
   app.on('window-all-closed', () => {
-    killActiveStream()
+    player?.close()
     app.quit()
   })
 
-  app.on('before-quit', () => killActiveStream())
+  app.on('before-quit', () => player?.close())
   // before-quit은 창이 닫히기 전에 오므로, 창이 닫히며 보낸 이어보기 위치까지 받은 뒤 저장한다
   app.on('will-quit', () => flushStoreSync())
 
   function createWindow(): BrowserWindow {
     const savedWindow = loadWindowState()
+    const embedded = process.platform === 'win32'
     const win = new BrowserWindow({
       ...(savedWindow ? savedWindow.bounds : { width: 1280, height: 760 }),
       minWidth: 480,
       minHeight: 320,
       show: false,
-      backgroundColor: '#000000',
+      // mpv가 창 뒤에 그린 영상이 보이도록 Windows에서는 창을 투명하게 만든다
+      ...(embedded
+        ? { transparent: true, backgroundColor: '#00000000', resizable: true, hasShadow: false }
+        : { backgroundColor: '#000000', titleBarOverlay: TITLE_BAR }),
       titleBarStyle: 'hidden',
-      titleBarOverlay: { color: '#00000000', symbolColor: '#e6e6e6', height: 36 },
       // 설치본은 exe에 박힌 아이콘을 쓴다
       icon: app.isPackaged ? undefined : join(__dirname, '../../build/icon.png'),
       webPreferences: {
         preload: join(__dirname, '../preload/index.js'),
         contextIsolation: true,
         sandbox: true,
-        nodeIntegration: false
+        nodeIntegration: false,
+        additionalArguments: process.env['VP_USER_DATA'] ? ['--vp-test'] : []
       }
     })
 
@@ -123,8 +133,15 @@ if (!app.requestSingleInstanceLock()) {
     win.once('ready-to-show', () => win.show())
     trackWindowState(win)
     win.on('minimize', lockNow)
+    trackFullscreen(win)
     win.on('enter-full-screen', () => win.webContents.send(IPC.onFullscreenChange, true))
     win.on('leave-full-screen', () => win.webContents.send(IPC.onFullscreenChange, false))
+    win.on('maximize', () => win.webContents.send(IPC.onMaximizedChange, true))
+    win.on('unmaximize', () => win.webContents.send(IPC.onMaximizedChange, false))
+    // 화면을 새로 고치면 이전 재생을 멈춘다
+    win.webContents.on('did-start-navigation', (e) => {
+      if (e.isMainFrame && !e.isSameDocument) player?.command({ type: 'stop', id: 0 })
+    })
 
     win.webContents.setWindowOpenHandler(({ url }) => {
       if (url.startsWith('https://')) void shell.openExternal(url)
@@ -172,7 +189,8 @@ if (!app.requestSingleInstanceLock()) {
 
     ipcMain.handle(IPC.expandPaths, (_e, paths: string[]) => expandPaths(paths))
     ipcMain.handle(IPC.probe, (_e, path: string) => getMediaInfo(path))
-    ipcMain.handle(IPC.playbackStats, () => getPlaybackStats())
+    ipcMain.handle(IPC.playbackStats, () => player!.stats())
+    ipcMain.on(IPC.playerCommand, (_e, cmd: MpvCommand) => player?.command(cmd))
     ipcMain.handle(IPC.thumbnail, (_e, path: string, time: number) => getThumbnail(path, time))
     ipcMain.handle(IPC.readSubtitle, (_e, path: string) => readSubtitleBytes(path))
     ipcMain.handle(IPC.findSubtitle, (_e, path: string) => findExternalSubtitles(path))
@@ -182,7 +200,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle(IPC.getSettings, () => getSettings())
     ipcMain.handle(IPC.setSettings, (_e, patch: Partial<Settings>) => {
       const next = setSettings(patch)
-      if ('gpuTranscode' in patch) setGpuEnabled(next.gpuTranscode)
+      if ('gpuTranscode' in patch) player?.setHwdec(next.gpuTranscode)
       if ('updateChannel' in patch) {
         applyUpdateChannel(next.updateChannel)
         void checkForUpdates()
@@ -210,10 +228,13 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle(IPC.getSeen, (_e, paths: string[]) => getSeen(paths))
     ipcMain.handle(IPC.markSeen, (_e, path: string) => markSeen(path))
     ipcMain.handle(IPC.clearSeen, (_e, paths: string[]) => clearSeen(paths))
-    ipcMain.handle(IPC.trashMedia, (_e, path: string) => trashMedia(path))
+    ipcMain.handle(IPC.trashMedia, async (_e, path: string) => {
+      await player?.release(path)
+      return trashMedia(path)
+    })
     ipcMain.handle(IPC.showInFolder, (_e, path: string) => shell.showItemInFolder(path))
-    ipcMain.handle(IPC.setFullscreen, (_e, value: boolean) => win().setFullScreen(value))
-    ipcMain.handle(IPC.isFullscreen, () => win().isFullScreen())
+    ipcMain.handle(IPC.setFullscreen, (_e, value: boolean) => setFullscreen(win(), value))
+    ipcMain.handle(IPC.isFullscreen, () => isFullscreen(win()))
     ipcMain.handle(IPC.setTitle, (_e, title: string) => win().setTitle(title))
     ipcMain.on(IPC.startWindowDrag, (e, x: number, y: number) => {
       const w = BrowserWindow.fromWebContents(e.sender)
@@ -236,6 +257,15 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle(IPC.minimizeWindow, () => {
       lockNow()
       win().minimize()
+    })
+    ipcMain.handle(IPC.isMaximized, () => win().isMaximized())
+    ipcMain.on(IPC.windowAction, (_e, action: string) => {
+      const w = win()
+      if (action === 'minimize') w.minimize()
+      else if (action === 'maximize') {
+        if (w.isMaximized()) w.unmaximize()
+        else w.maximize()
+      } else if (action === 'close') w.close()
     })
     ipcMain.handle(IPC.lockStatus, () => lockStatus())
     ipcMain.handle(IPC.unlock, async (_e, password: string) => {

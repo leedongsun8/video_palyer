@@ -27,7 +27,7 @@ const app = await electron.launch({
 })
 const page = await app.firstWindow()
 page.on('pageerror', (e) => console.log('[pageerror]', e))
-await page.waitForSelector('video')
+await page.waitForSelector('.video')
 
 const win = () =>
   app.evaluate(({ BrowserWindow, screen }) => {
@@ -41,7 +41,7 @@ const win = () =>
       screen: d.bounds
     }
   })
-const paused = () => page.evaluate(() => document.querySelector('video').paused)
+const paused = () => page.evaluate(() => window.__player.paused)
 const setBounds = (b) =>
   app.evaluate(({ BrowserWindow }, b) => BrowserWindow.getAllWindows()[0].setBounds(b), b)
 
@@ -83,7 +83,7 @@ async function drag(from, to, steps = 20) {
 const near = (a, b, tol = 12) => Math.abs(a - b) <= tol
 
 await page.waitForFunction(() => {
-  const v = document.querySelector('video')
+  const v = window.__player
   return !v.paused && v.currentTime > 0.3
 }, null, { timeout: 20000 })
 
@@ -234,19 +234,14 @@ check(
 
 // ---------- 화면 확대 ----------
 const zoomState = () =>
-  page.evaluate(() => {
-    const m = /translate\(([-\d.e]+)px, ([-\d.e]+)px\) scale\(([\d.e]+)\)/.exec(
-      document.querySelector('video').style.transform
-    )
-    return m ? { x: +m[1], y: +m[2], scale: +m[3] } : { x: 0, y: 0, scale: 1 }
-  })
+  page.evaluate(() => ({ ...window.__player.zoom }))
 const osdText = () => page.evaluate(() => document.querySelector('.osd')?.textContent ?? null)
-const volume = () => page.evaluate(() => document.querySelector('video').volume)
+const volume = () => page.evaluate(() => window.__player.volume)
 
 // 13. 휠을 올리면 음량
 await setBounds(NORMAL)
 await page.evaluate(() => {
-  const v = document.querySelector('video')
+  const v = window.__player
   v.currentTime = 0
   void v.play()
   // 화면 배율 때문에 xdotool 좌표와 앱 좌표가 조금 다르므로 앱이 받은 마우스 좌표를 쓴다
@@ -306,7 +301,7 @@ check(
 for (let i = 0; i < 4; i++) await drag(point, { x: point.x + 400, y: point.y + 250 }, 10)
 z = await zoomState()
 const dims = await page.evaluate(() => {
-  const v = document.querySelector('video')
+  const v = window.__player
   const s = document.querySelector('.stage')
   return { vw: v.videoWidth, vh: v.videoHeight, sw: s.clientWidth, sh: s.clientHeight }
 })

@@ -18,6 +18,35 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Install mpv
+        timeout-minutes: 8
+        run: |
+          for i in 1 2 3; do
+            sudo timeout 150 env DEBIAN_FRONTEND=noninteractive sh -c 'apt-get update -o Acquire::Retries=3 && apt-get install -y --no-install-recommends mpv' && exit 0
+            sudo dpkg --configure -a || true
+          done
+          exit 1
       - name: E2E
         run: xvfb-run -a npm run test:e2e
 
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run fetch:mpv && npm run build && npx electron-builder --win dir --x64 --publish never
+      - name: Windows playback check
+        run: node e2e/windows.mjs "release/$(node -p "require('./package.json').version")/win-unpacked/Sage.exe"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: windows-playback
+          path: e2e/output/windows

@@ -19,14 +19,16 @@ import { PanelResizer } from './components/PanelResizer'
 import { TagDialog } from './components/TagDialog'
 import { VideoTags } from './components/VideoTags'
 import { PlaybackInfo } from './components/PlaybackInfo'
-import { SeekFreeze } from './components/SeekFreeze'
 import { DeckDialog } from './components/DeckDialog'
+import { WindowButtons } from './components/WindowButtons'
 import type { Bookmark } from '@shared/bookmarks'
 import { findNearbyBookmark } from '@shared/bookmarks'
 import { usePlayer } from './hooks/usePlayer'
 import { useSubtitles } from './hooks/useSubtitles'
 import { useStagePointer } from './hooks/useStagePointer'
 import { useVideoZoom } from './hooks/useVideoZoom'
+import { useMpvView } from './hooks/useMpvView'
+import { useTestPlayer } from './hooks/useTestPlayer'
 import { clamp, fileName, formatTime } from './lib/format'
 import { I18nProvider, systemLanguage, useT } from './lib/i18n'
 import { SHUFFLE_ORDER, drawBag, pickShuffle } from './lib/shuffle'
@@ -67,6 +69,7 @@ export default function App() {
         />
       )}
       {lock.locked && <LockScreen onUnlocked={() => setLock({ ...lock, locked: false })} />}
+      {window.api.embeddedVideo && <WindowButtons />}
     </I18nProvider>
   )
 }
@@ -87,7 +90,6 @@ const samePath = (a: string, b: string): boolean =>
 
 function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledChange }: PlayerAppProps) {
   const t = useT()
-  const videoRef = useRef<HTMLVideoElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const [items, setItems] = useState<PlaylistItem[]>([])
   const [currentIndex, setCurrentIndex] = useState(-1)
@@ -229,9 +231,8 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
     )
   }, [])
 
-  const player = usePlayer(videoRef, {
+  const player = usePlayer({
     onEnded: () => handleEnded(),
-    onFallback: () => showOsd(t('switchedMode')),
     onError: () => showOsd(t('playError'))
   })
 
@@ -558,10 +559,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
 
   // ---------- 볼륨 / 전체화면 ----------
   useEffect(() => {
-    const v = videoRef.current
-    if (!v) return
-    v.volume = settings.volume
-    v.muted = settings.muted
+    window.api.playerCommand({ type: 'volume', volume: settings.volume, muted: settings.muted })
   }, [settings.volume, settings.muted])
 
   const changeVolume = useCallback(
@@ -680,9 +678,9 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
     if (!info?.videoCodec) return
     if (!player.paused) player.togglePlay()
     const fps = info.fps ?? 30
-    // 프레임 경계에 딱 맞추면 소수 오차로 같은 프레임에 머물 수 있어 경계보다 조금 뒤를 가리킨다
+    // mpv는 지정한 시각 이후의 첫 프레임에 멈추므로 경계보다 조금 앞을 가리킨다
     const frame = Math.round(player.getTime() * fps) + dir
-    player.seek(Math.max(0, frame / fps + 0.25 / fps))
+    player.seek(Math.max(0, frame / fps - 0.25 / fps))
     showOsd(dir < 0 ? t('framePrev') : t('frameNext'))
   }
 
@@ -873,7 +871,9 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
   }, [locked])
 
   // ---------- 화면 확대 / 끌기 ----------
-  const zoom = useVideoZoom(stageRef, videoRef, !!player.info?.videoCodec, player.info?.path)
+  const zoom = useVideoZoom(stageRef, player.videoSize, !!player.info?.videoCodec, player.info?.path)
+  useMpvView(stageRef, player.videoSize, zoom.zoom)
+  useTestPlayer(player, settings.volume, zoom.zoom)
   const showZoom = (scale: number): void => showOsd(t('zoomValue', { value: Math.round(scale * 100) }))
   const zoomBy = (factor: number): void => {
     const before = zoom.zoom.scale
@@ -923,10 +923,10 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
   const jumpToBookmark = useCallback(
     (time: number) => {
       player.seek(time)
-      if (videoRef.current?.paused) player.togglePlay()
+      if (player.isPaused()) player.setPausedTo(false)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [player.seek, player.togglePlay]
+    [player.seek, player.isPaused, player.setPausedTo]
   )
 
   const [bookmarkReload, setBookmarkReload] = useState(0)
@@ -1178,8 +1178,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
               }, 280)
             }}
           >
-            <video ref={videoRef} className="video" style={zoom.style} playsInline />
-            <SeekFreeze videoRef={videoRef} style={zoom.style} />
+            <div className="video" />
 
             {isAudioOnly && (
               <div className="audio-only">
@@ -1207,12 +1206,9 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
                 mediaKey={player.info.path}
                 peek={tagPeek}
                 info={player.info}
-                mode={player.mode}
                 audioIndex={player.audioIndex}
                 loading={player.loading}
-                gpuTranscode={settings.gpuTranscode}
                 version={version}
-                videoRef={videoRef}
               />
             )}
 
