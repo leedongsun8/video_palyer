@@ -330,6 +330,18 @@ button:disabled {
   bottom: 110px;
 }
 
+.update-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e5484d;
+  box-shadow: 0 0 0 2px rgba(18, 18, 22, 0.9);
+  pointer-events: none;
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;
