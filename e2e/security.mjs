@@ -200,7 +200,7 @@ await sleep(500)
 const backups = existsSync(join(userData, 'backups')) ? readdirSync(join(userData, 'backups')) : []
 check('실행 시 자동 백업 파일 생성', backups.some((n) => /^sage-auto-\d{4}-\d{2}-\d{2}\.json$/.test(n)), backups)
 const backup = JSON.parse(readFileSync(join(userData, 'backups', backups[0]), 'utf8'))
-check('백업에 필터와 영상 태그가 들어 있음', backup.catalog.filters.length === 1 && Object.keys(backup.tags).length === 2, backup)
+check('백업에 필터와 영상 태그가 들어 있음', (backup.catalog.tabs?.[0]?.filters ?? backup.catalog.filters ?? []).length === 1 && Object.keys(backup.tags).length === 2, backup)
 
 await app.close()
 for (const d of [userData, folder, other]) rmSync(d, { recursive: true, force: true })

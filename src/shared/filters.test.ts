@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addTagToFilter, groupTags, matchesFilters, moveTag, pruneTagIds, resolveTagRefs, tagRefsFromIds } from './filters'
+import { addTagToFilter, groupTags, matchesCatalog, matchesFilters, moveTag, normalizeCatalog, pruneTagIds, resolveTagRefs, tagRefsFromIds } from './filters'
 import type { FilterCatalog, FilterDef } from './types'
 
 const filters: FilterDef[] = [
@@ -14,7 +14,11 @@ const filters: FilterDef[] = [
   { id: 'f2', name: '나이', tags: [{ id: 'lady', name: '숙녀' }] },
   { id: 'f3', name: '빈 필터', tags: [] }
 ]
-const catalog: FilterCatalog = { version: 2, filters, activeTagIds: [], matchMode: 'grouped', untaggedOnly: false }
+const catalog: FilterCatalog = {
+  version: 3,
+  activeTabId: 'default',
+  tabs: [{ id: 'default', name: '', filters, activeTagIds: [], matchMode: 'grouped', untaggedOnly: false }]
+}
 
 describe('matchesFilters', () => {
   it('켠 태그가 없으면 전부 통과', () => {
@@ -75,8 +79,8 @@ describe('resolveTagRefs', () => {
     ])
     expect(r.tagIds).toHaveLength(3)
     expect(r.tagIds[0]).toBe('jp')
-    expect(r.catalog.filters.map((f) => f.name)).toEqual(['국적', '나이', '빈 필터', '모자이크'])
-    expect(r.catalog.filters[0].tags.map((t) => t.name)).toEqual(['일본', '한국', '서양'])
+    expect(r.catalog.tabs[0].filters.map((f) => f.name)).toEqual(['국적', '나이', '빈 필터', '모자이크'])
+    expect(r.catalog.tabs[0].filters[0].tags.map((t) => t.name)).toEqual(['일본', '한국', '서양'])
   })
   it('이미 있으면 카탈로그는 그대로', () => {
     const r = resolveTagRefs(catalog, [{ filter: '국적', name: '한국' }])
@@ -110,7 +114,7 @@ describe('moveTag', () => {
 describe('addTagToFilter', () => {
   it('빈 필터에도 태그를 붙인다', () => {
     const added = addTagToFilter(catalog, 'f3', '  새태그  ')
-    expect(added?.catalog.filters.find((f) => f.id === 'f3')?.tags.map((t) => t.name)).toEqual(['새태그'])
+    expect(added?.catalog.tabs[0].filters.find((f) => f.id === 'f3')?.tags.map((t) => t.name)).toEqual(['새태그'])
     expect(added?.tagId).toBeTruthy()
   })
 
@@ -118,5 +122,47 @@ describe('addTagToFilter', () => {
     expect(addTagToFilter(catalog, 'f1', '일본')).toBeNull()
     expect(addTagToFilter(catalog, 'f1', '   ')).toBeNull()
     expect(addTagToFilter(catalog, 'missing', '새태그')).toBeNull()
+  })
+})
+
+describe('태그 탭', () => {
+  it('예전 카탈로그는 기본 탭 하나로 옮긴다', () => {
+    const next = normalizeCatalog({
+      version: 2,
+      filters,
+      activeTagIds: ['jp', 'gone'],
+      matchMode: 'any',
+      untaggedOnly: true
+    })
+    expect(next.version).toBe(3)
+    expect(next.tabs).toHaveLength(1)
+    expect(next.tabs[0].filters).toHaveLength(3)
+    expect(next.tabs[0].activeTagIds).toEqual(['jp'])
+    expect(next.tabs[0].matchMode).toBe('any')
+    expect(next.tabs[0].untaggedOnly).toBe(true)
+  })
+
+  it('거르기는 지금 연 탭만 본다', () => {
+    const two: FilterCatalog = {
+      version: 3,
+      activeTabId: 'b',
+      tabs: [
+        catalog.tabs[0],
+        {
+          id: 'b',
+          name: '애니',
+          filters: [{ id: 'fb', name: '장르', tags: [{ id: 'act', name: '액션' }] }],
+          activeTagIds: ['act'],
+          matchMode: 'grouped',
+          untaggedOnly: false
+        }
+      ]
+    }
+    expect(matchesCatalog(['jp'], two)).toBe(false)
+    expect(matchesCatalog(['act'], two)).toBe(true)
+    expect(groupTags(two, ['jp', 'act']).map((g) => [g.tabName, g.filter.name])).toEqual([
+      ['', '국적'],
+      ['애니', '장르']
+    ])
   })
 })

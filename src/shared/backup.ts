@@ -1,5 +1,5 @@
-import { EMPTY_CATALOG } from './filters'
-import type { FilterCatalog, FilterMatchMode } from './types'
+import { allTagIds, catalogHasFilters, normalizeCatalog } from './filters'
+import type { FilterCatalog } from './types'
 
 export const BACKUP_KEEP = 7
 
@@ -16,9 +16,6 @@ export function makeBackup(catalog: FilterCatalog, tags: Record<string, string[]
   return { app: 'sage', version: 1, exportedAt: now.toISOString(), catalog, tags }
 }
 
-const MODES: FilterMatchMode[] = ['grouped', 'any', 'all']
-const isStr = (v: unknown): v is string => typeof v === 'string' && v.trim() !== ''
-
 /** 백업 파일 내용을 검사하고 정리한다. 형식이 틀리면 null */
 export function parseBackup(text: string): { catalog: FilterCatalog; tags: Record<string, string[]> } | null {
   let raw: unknown
@@ -29,27 +26,13 @@ export function parseBackup(text: string): { catalog: FilterCatalog; tags: Recor
   }
   if (!raw || typeof raw !== 'object') return null
   const data = raw as Partial<BackupFile>
-  if (data.app !== 'sage' || !data.catalog || !Array.isArray(data.catalog.filters)) return null
+  if (data.app !== 'sage' || !data.catalog || typeof data.catalog !== 'object') return null
+  const catalogRaw = data.catalog as FilterCatalog & { filters?: unknown; tabs?: unknown }
+  if (!Array.isArray(catalogRaw.filters) && !Array.isArray(catalogRaw.tabs)) return null
   if (!data.tags || typeof data.tags !== 'object' || Array.isArray(data.tags)) return null
 
-  const filters = data.catalog.filters
-    .filter((f) => f && isStr(f.id) && isStr(f.name) && Array.isArray(f.tags))
-    .map((f) => ({
-      id: f.id,
-      name: f.name,
-      tags: f.tags.filter((t) => t && isStr(t.id) && isStr(t.name)).map((t) => ({ id: t.id, name: t.name }))
-    }))
-  const known = new Set(filters.flatMap((f) => f.tags.map((t) => t.id)))
-  const active = Array.isArray(data.catalog.activeTagIds) ? data.catalog.activeTagIds.filter((id) => known.has(id)) : []
-  const catalog: FilterCatalog = {
-    ...EMPTY_CATALOG,
-    filters,
-    activeTagIds: active,
-    matchMode: MODES.includes(data.catalog.matchMode as FilterMatchMode)
-      ? (data.catalog.matchMode as FilterMatchMode)
-      : 'grouped',
-    untaggedOnly: data.catalog.untaggedOnly === true
-  }
+  const catalog = normalizeCatalog(data.catalog)
+  const known = allTagIds(catalog)
   const tags: Record<string, string[]> = {}
   for (const [fp, ids] of Object.entries(data.tags)) {
     if (!Array.isArray(ids)) continue
@@ -69,4 +52,8 @@ export function autoBackupName(now = new Date()): string {
 export function backupsToDelete(names: string[], keep = BACKUP_KEEP): string[] {
   const autos = names.filter((n) => /^sage-auto-\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort()
   return autos.slice(0, Math.max(0, autos.length - keep))
+}
+
+export function backupHasContent(catalog: FilterCatalog, tags: Record<string, string[]>): boolean {
+  return catalogHasFilters(catalog) || Object.keys(tags).length > 0
 }

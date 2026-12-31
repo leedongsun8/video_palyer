@@ -1,8 +1,18 @@
-import { useState, type DragEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import type { FilterCatalog, FilterDef, FilterMatchMode, TagDef } from '@shared/types'
-import { addTagToFilter, findFilterByName, findTagByName, moveTag, newId } from '@shared/filters'
+import {
+  activeFilterTab,
+  addTagToFilter,
+  filterTabName,
+  findFilterByName,
+  findTagByName,
+  moveTag,
+  newId,
+  updateActiveTab
+} from '@shared/filters'
 import { useT } from '../lib/i18n'
 import { CloseIcon } from './Icons'
+import { Menu, MenuItem } from './Menu'
 
 interface Props {
   open: boolean
@@ -28,23 +38,62 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: 
   const [addingFilterId, setAddingFilterId] = useState<string | null>(null)
   const [dragTagId, setDragTagId] = useState<string | null>(null)
   const [drop, setDrop] = useState<{ filterId: string; beforeId: string | null; targetId: string | null; after: boolean } | null>(null)
+  const [tabMenu, setTabMenu] = useState<{ id: string; x: number; y: number } | null>(null)
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
+  const renameRef = useRef<HTMLInputElement>(null)
 
-  const { filters, activeTagIds, matchMode } = catalog
+  const tab = activeFilterTab(catalog)
+  const { filters, activeTagIds, matchMode, untaggedOnly } = tab
+  const patchTab = (fn: (current: typeof tab) => typeof tab): void => onChange(updateActiveTab(catalog, fn))
   const patchFilter = (id: string, fn: (f: FilterDef) => FilterDef): void =>
-    onChange({ ...catalog, filters: filters.map((f) => (f.id === id ? fn(f) : f)) })
+    patchTab((current) => ({ ...current, filters: current.filters.map((f) => (f.id === id ? fn(f) : f)) }))
+
+  useEffect(() => {
+    if (renaming) renameRef.current?.select()
+  }, [renaming])
+
+  const finishRename = (): void => {
+    if (!renaming) return
+    const name = renaming.name.trim().slice(0, 40)
+    setRenaming(null)
+    if (!name) return
+    onChange({ ...catalog, tabs: catalog.tabs.map((item) => (item.id === renaming.id ? { ...item, name } : item)) })
+  }
+
+  const selectTab = (id: string): void => {
+    if (id === catalog.activeTabId) return
+    setAddingFilterId(null)
+    setTagDrafts({})
+    setFilterDraft('')
+    onChange({ ...catalog, activeTabId: id })
+  }
+
+  const addTab = (): void => {
+    const next = { id: newId('ftab'), name: t('filterTabNew'), filters: [], activeTagIds: [], matchMode: 'grouped' as const, untaggedOnly: false }
+    setAddingFilterId(null)
+    setTagDrafts({})
+    onChange({ ...catalog, tabs: [...catalog.tabs, next], activeTabId: next.id })
+  }
+
+  const deleteTab = (id: string): void => {
+    if (catalog.tabs.length < 2) return
+    if (!window.confirm(t('filterTabDeleteConfirm'))) return
+    const tabs = catalog.tabs.filter((item) => item.id !== id)
+    onChange({ ...catalog, tabs, activeTabId: catalog.activeTabId === id ? tabs[0].id : catalog.activeTabId })
+  }
 
   const toggleTag = (id: string): void =>
-    onChange({
-      ...catalog,
+    patchTab((current) => ({
+      ...current,
       untaggedOnly: false,
-      activeTagIds: activeTagIds.includes(id) ? activeTagIds.filter((x) => x !== id) : [...activeTagIds, id]
-    })
+      activeTagIds: current.activeTagIds.includes(id) ? current.activeTagIds.filter((x) => x !== id) : [...current.activeTagIds, id]
+    }))
 
   const addFilter = (): void => {
     const name = filterDraft.trim()
     setFilterDraft('')
     if (!name || findFilterByName(filters, name)) return
-    onChange({ ...catalog, filters: [...filters, { id: newId('flt'), name, tags: [] }] })
+    patchTab((current) => ({ ...current, filters: [...current.filters, { id: newId('flt'), name, tags: [] }] }))
   }
 
   const renameFilter = (f: FilterDef, raw: string): void => {
@@ -56,11 +105,11 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: 
 
   const removeFilter = (f: FilterDef): void => {
     const gone = new Set(f.tags.map((x) => x.id))
-    onChange({
-      ...catalog,
-      filters: filters.filter((x) => x.id !== f.id),
-      activeTagIds: activeTagIds.filter((id) => !gone.has(id))
-    })
+    patchTab((current) => ({
+      ...current,
+      filters: current.filters.filter((x) => x.id !== f.id),
+      activeTagIds: current.activeTagIds.filter((id) => !gone.has(id))
+    }))
   }
 
   const moveFilter = (index: number, dir: -1 | 1): void => {
@@ -68,7 +117,7 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: 
     if (to < 0 || to >= filters.length) return
     const next = [...filters]
     ;[next[index], next[to]] = [next[to], next[index]]
-    onChange({ ...catalog, filters: next })
+    patchTab((current) => ({ ...current, filters: next }))
   }
 
   const addTag = (f: FilterDef): void => {
@@ -85,11 +134,11 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: 
   }
 
   const removeTag = (f: FilterDef, tag: TagDef): void => {
-    onChange({
-      ...catalog,
-      filters: filters.map((x) => (x.id === f.id ? { ...x, tags: x.tags.filter((y) => y.id !== tag.id) } : x)),
-      activeTagIds: activeTagIds.filter((id) => id !== tag.id)
-    })
+    patchTab((current) => ({
+      ...current,
+      filters: current.filters.map((x) => (x.id === f.id ? { ...x, tags: x.tags.filter((y) => y.id !== tag.id) } : x)),
+      activeTagIds: current.activeTagIds.filter((id) => id !== tag.id)
+    }))
   }
 
   const endDrag = (): void => {
@@ -101,7 +150,7 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: 
     e.preventDefault()
     if (dragTagId && drop) {
       const next = moveTag(filters, dragTagId, drop.filterId, drop.beforeId)
-      if (next !== filters) onChange({ ...catalog, filters: [...next] })
+      if (next !== filters) patchTab((current) => ({ ...current, filters: [...next] }))
     }
     endDrag()
   }
@@ -152,17 +201,55 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: 
             </span>
           </header>
 
+          <div className="filter-tabs">
+            {catalog.tabs.map((item) => {
+              const label = filterTabName(item, t('filterTabDefault'))
+              return renaming?.id === item.id ? (
+                <input
+                  key={item.id}
+                  ref={renameRef}
+                  className="filter-tab-name"
+                  value={renaming.name}
+                  maxLength={40}
+                  onChange={(e) => setRenaming({ id: item.id, name: e.target.value })}
+                  onBlur={finishRename}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') finishRename()
+                    if (e.key === 'Escape') setRenaming(null)
+                  }}
+                />
+              ) : (
+                <button
+                  key={item.id}
+                  className={`filter-tab${item.id === catalog.activeTabId ? ' active' : ''}`}
+                  title={label}
+                  onClick={() => selectTab(item.id)}
+                  onDoubleClick={() => setRenaming({ id: item.id, name: label })}
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    setTabMenu({ id: item.id, x: e.clientX, y: e.clientY })
+                  }}
+                >
+                  {label}
+                </button>
+              )
+            })}
+            <button className="filter-tab-add" title={t('playlistTabAdd')} aria-label={t('playlistTabAdd')} onClick={addTab}>
+              +
+            </button>
+          </div>
+
           <div className="filter-body">
             <div className="filter-top">
               <button
-                className={`filter-chip${!catalog.untaggedOnly && activeTagIds.length === 0 ? ' active' : ''}`}
-                onClick={() => onChange({ ...catalog, untaggedOnly: false, activeTagIds: [] })}
+                className={`filter-chip${!untaggedOnly && activeTagIds.length === 0 ? ' active' : ''}`}
+                onClick={() => patchTab((current) => ({ ...current, untaggedOnly: false, activeTagIds: [] }))}
               >
                 {t('filterAll')}
               </button>
               <button
-                className={`filter-chip${catalog.untaggedOnly ? ' active' : ''}`}
-                onClick={() => onChange({ ...catalog, untaggedOnly: true, activeTagIds: [] })}
+                className={`filter-chip${untaggedOnly ? ' active' : ''}`}
+                onClick={() => patchTab((current) => ({ ...current, untaggedOnly: true, activeTagIds: [] }))}
                 title={t('filterUntaggedHint')}
               >
                 {t('filterUntagged')}
@@ -172,7 +259,7 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: 
                   <button
                     key={m.mode}
                     className={matchMode === m.mode ? 'active' : ''}
-                    onClick={() => onChange({ ...catalog, matchMode: m.mode })}
+                    onClick={() => patchTab((current) => ({ ...current, matchMode: m.mode }))}
                     title={t(m.hint)}
                   >
                     {t(m.label)}
@@ -315,6 +402,38 @@ export function FilterPanel({ open, catalog, onChange, onToggleOpen, resizer }: 
               </div>
             )}
           </div>
+          {tabMenu && (
+            <Menu
+              onClose={() => setTabMenu(null)}
+              style={{
+                position: 'fixed',
+                left: Math.min(tabMenu.x, window.innerWidth - 200),
+                right: 'auto',
+                top: Math.min(tabMenu.y, window.innerHeight - 90),
+                bottom: 'auto'
+              }}
+            >
+              <MenuItem
+                onClick={() => {
+                  const item = catalog.tabs.find((entry) => entry.id === tabMenu.id)
+                  setTabMenu(null)
+                  if (item) setRenaming({ id: item.id, name: filterTabName(item, t('filterTabDefault')) })
+                }}
+              >
+                {t('playlistTabRename')}
+              </MenuItem>
+              <MenuItem
+                disabled={catalog.tabs.length < 2}
+                onClick={() => {
+                  const id = tabMenu.id
+                  setTabMenu(null)
+                  deleteTab(id)
+                }}
+              >
+                <span className="danger-text">{t('playlistTabDelete')}</span>
+              </MenuItem>
+            </Menu>
+          )}
           {resizer}
         </>
       ) : (

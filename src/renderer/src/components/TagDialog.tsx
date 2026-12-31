@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FilterCatalog } from '@shared/types'
-import { addTagToFilter } from '@shared/filters'
+import { activeFilterTab, addTagToFilter } from '@shared/filters'
 import { useT } from '../lib/i18n'
 
 interface Props {
@@ -15,6 +15,7 @@ interface Props {
 /** 영상에 태그를 붙이는 창. 미리 만든 필터/태그를 체크하는 즉시 저장된다 */
 export function TagDialog({ name, catalog, selectedIds, onToggle, onCatalogChange, onClose }: Props) {
   const t = useT()
+  const filters = activeFilterTab(catalog).filters
   const [addingFilterId, setAddingFilterId] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
 
@@ -47,11 +48,11 @@ export function TagDialog({ name, catalog, selectedIds, onToggle, onCatalogChang
           <h2>{t('addTagTitle')}</h2>
         </div>
         <p className="tag-dialog-name">{name}</p>
-        {catalog.filters.length === 0 ? (
+        {filters.length === 0 ? (
           <p className="muted">{t('tagDialogEmpty')}</p>
         ) : (
           <div className="tag-dialog-groups">
-            {catalog.filters.map((f) => (
+            {filters.map((f) => (
               <div key={f.id} className="tag-dialog-group" data-filter={f.name}>
                 <div className="tag-dialog-filter">{f.name}</div>
                 <div className="tag-dialog-tags">

@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, shell } from 'electron'
-import { autoBackupName, backupsToDelete, makeBackup, parseBackup } from '@shared/backup'
+import { autoBackupName, backupHasContent, backupsToDelete, makeBackup, parseBackup } from '@shared/backup'
+import { catalogFilterCount } from '@shared/filters'
 import type { BackupResult } from '@shared/types'
 import {
   getAllTagsByFingerprint,
@@ -20,7 +21,7 @@ function currentBackupText(): string {
 export async function runAutoBackup(): Promise<void> {
   try {
     const catalog = getFilterCatalog()
-    if (catalog.filters.length === 0 && Object.keys(getAllTagsByFingerprint()).length === 0) return
+    if (!backupHasContent(catalog, getAllTagsByFingerprint())) return
     const dir = backupDir()
     mkdirSync(dir, { recursive: true })
     const file = join(dir, autoBackupName())
@@ -58,7 +59,7 @@ export async function importBackup(win: BrowserWindow): Promise<BackupResult> {
     if (!parsed) return { ok: false, message: 'invalid' }
     setFilterCatalog(parsed.catalog)
     replaceTagsByFingerprint(parsed.tags)
-    return { ok: true, filters: parsed.catalog.filters.length, videos: Object.keys(parsed.tags).length }
+    return { ok: true, filters: catalogFilterCount(parsed.catalog), videos: Object.keys(parsed.tags).length }
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : String(e) }
   }

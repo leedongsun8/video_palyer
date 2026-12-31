@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, promises as fs, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
-import { EMPTY_CATALOG } from '@shared/filters'
+import { EMPTY_CATALOG, allTagIds, normalizeCatalog } from '@shared/filters'
 import type { DeckState, FilterCatalog, ResumeEntry, SavedPlaylist, Settings, VideoTagMap } from '@shared/types'
 import { sanitizeBookmarks, type Bookmark } from '@shared/bookmarks'
 import { emptyPlaylist, normalizePlaylist } from '@shared/playlist'
@@ -143,6 +143,8 @@ export function initStore(): void {
   seen = new JsonFile('seen.json', {})
   playlist = new JsonFile<SavedPlaylist>('playlist.json', emptyPlaylist())
   catalog = new JsonFile<FilterCatalog>('filter-catalog.json', EMPTY_CATALOG)
+  const normalized = normalizeCatalog(catalog.get())
+  if (JSON.stringify(normalized) !== JSON.stringify(catalog.get())) catalog.set(normalized)
   videoTags = new JsonFile<VideoTagMap>('video-tag-ids.json', {})
   tagsByFingerprint = new JsonFile<Record<string, string[]>>('video-tags.json', {})
   fingerprints = new JsonFile<Record<string, FingerprintEntry>>('fingerprints.json', {})
@@ -219,12 +221,35 @@ export function savePlaylist(next: SavedPlaylist): void {
 }
 
 export function getFilterCatalog(): FilterCatalog {
-  return catalog.get()
+  const next = normalizeCatalog(catalog.get())
+  if (JSON.stringify(next) !== JSON.stringify(catalog.get())) catalog.set(next)
+  return next
 }
 
 export function setFilterCatalog(next: FilterCatalog): FilterCatalog {
-  catalog.set(next)
-  return next
+  const clean = normalizeCatalog(next)
+  catalog.set(clean)
+  pruneStoredTags(allTagIds(clean))
+  return clean
+}
+
+/** 카탈로그에 없는 태그 id를 영상 기록에서 뺀다 */
+function pruneStoredTags(known: Set<string>): void {
+  const pruneMap = (all: Record<string, string[]>): Record<string, string[]> | null => {
+    let changed = false
+    const next: Record<string, string[]> = {}
+    for (const [k, ids] of Object.entries(all)) {
+      const kept = [...new Set(ids.filter((id) => known.has(id)))]
+      if (kept.length !== ids.length || kept.some((id, i) => id !== ids[i])) changed = true
+      if (kept.length) next[k] = kept
+      else if (ids.length) changed = true
+    }
+    return changed ? next : null
+  }
+  const byPath = pruneMap(videoTags.get())
+  if (byPath) videoTags.set(byPath)
+  const byFp = pruneMap(tagsByFingerprint.get())
+  if (byFp) tagsByFingerprint.set(byFp)
 }
 
 export function getVideoTagMap(): VideoTagMap {

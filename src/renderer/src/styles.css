@@ -1258,7 +1258,8 @@ button:disabled {
   position: relative;
 }
 
-.playlist-tabs {
+.playlist-tabs,
+.filter-tabs {
   display: flex;
   align-items: stretch;
   gap: 4px;
@@ -1302,7 +1303,10 @@ button:disabled {
 
 .playlist-tab,
 .playlist-tab-add,
-.playlist-tab-name {
+.playlist-tab-name,
+.filter-tab,
+.filter-tab-add,
+.filter-tab-name {
   flex: 0 0 auto;
   max-width: 120px;
   padding: 5px 10px;
@@ -1315,17 +1319,20 @@ button:disabled {
   text-overflow: ellipsis;
 }
 
-.playlist-tab.active {
+.playlist-tab.active,
+.filter-tab.active {
   color: var(--text);
   background: var(--panel-2);
 }
 
-.playlist-tab-add {
+.playlist-tab-add,
+.filter-tab-add {
   max-width: none;
   color: var(--text);
 }
 
-.playlist-tab-name {
+.playlist-tab-name,
+.filter-tab-name {
   max-width: 140px;
   color: var(--text);
   background: var(--panel-2);
