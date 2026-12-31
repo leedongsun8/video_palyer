@@ -1079,8 +1079,9 @@ button:disabled {
 }
 
 .modal.tag-dialog {
-  width: calc(100vw - 16px);
-  max-width: calc(100vw - 16px);
+  /* 이전에는 창 가장자리까지 넓혔고, 지금은 그 너비의 80% */
+  width: calc((100vw - 16px) * 0.8);
+  max-width: calc((100vw - 16px) * 0.8);
   max-height: calc(100vh - 16px);
   padding: 20px 26px 22px;
 }
