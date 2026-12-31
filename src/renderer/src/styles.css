@@ -1277,8 +1277,21 @@ button:disabled {
   min-height: 64px;
 }
 
-.stage-menu-bookmark {
+.stage-menu-bookmark,
+.stage-menu-actor {
   min-height: 32px;
+}
+
+.actor-search-hint {
+  margin: 0 0 12px;
+  color: var(--text-dim);
+  opacity: 0.72;
+  font-size: 12.5px;
+}
+
+.actor-search-code {
+  margin: 0 0 8px;
+  font-size: 15px;
 }
 
 .bookmark-remove {

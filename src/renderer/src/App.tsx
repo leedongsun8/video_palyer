@@ -18,6 +18,7 @@ import type { PlaylistTab } from '@shared/types'
 import { SubtitleOverlay } from './components/SubtitleOverlay'
 import { Menu, MenuItem } from './components/Menu'
 import { PanelResizer } from './components/PanelResizer'
+import { ActorSearchDialog } from './components/ActorSearchDialog'
 import { TagDialog } from './components/TagDialog'
 import { VideoTags } from './components/VideoTags'
 import { PlaybackInfo } from './components/PlaybackInfo'
@@ -135,6 +136,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
   const [version, setVersion] = useState('')
   const [catalog, setCatalog] = useState<FilterCatalog>(EMPTY_CATALOG)
   const [tagTarget, setTagTarget] = useState<{ path: string; name: string } | null>(null)
+  const [actorSearchName, setActorSearchName] = useState<string | null>(null)
   const tagTargetRef = useRef(tagTarget)
   tagTargetRef.current = tagTarget
   const [stageMenu, setStageMenu] = useState<{ x: number; y: number } | null>(null)
@@ -1715,7 +1717,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
             position: 'fixed',
             left: Math.min(stageMenu.x, window.innerWidth - 200),
             right: 'auto',
-            top: Math.min(stageMenu.y, window.innerHeight - 120),
+            top: Math.min(stageMenu.y, window.innerHeight - 160),
             bottom: 'auto'
           }}
         >
@@ -1738,8 +1740,19 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
           >
             {t('addBookmark')}
           </MenuItem>
+          <MenuItem
+            className="stage-menu-actor"
+            onClick={() => {
+              const info = player.info
+              setStageMenu(null)
+              if (info) setActorSearchName(info.name)
+            }}
+          >
+            {t('actorSearch')}
+          </MenuItem>
         </Menu>
       )}
+      {actorSearchName && <ActorSearchDialog name={actorSearchName} onClose={() => setActorSearchName(null)} />}
       {tagTarget && (
         <TagDialog
           name={tagTarget.name}

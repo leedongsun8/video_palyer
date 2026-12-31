@@ -204,6 +204,49 @@ check(
     menuHeights.tag <= menuHeights.mark * 2.2,
   menuHeights
 )
+const coded = join(folder, 'MIFD-627 확인.mp4')
+copyFileSync(FILES.mp4, coded)
+appendFileSync(coded, 'actor-search')
+await page.mouse.click(8, 8)
+await sleep(200)
+await open(coded)
+await page.waitForFunction(() => document.querySelector('.titlebar-name')?.textContent === 'MIFD-627 확인.mp4', null, { timeout: 10000 })
+await page.mouse.click(stage.x + stage.width / 2, stage.y + stage.height / 2, { button: 'right' })
+await page.waitForSelector('.stage-menu-actor', { timeout: 2000 })
+await page.locator('.stage-menu-actor').click()
+await page.waitForSelector('.actor-search-dialog')
+const actorPopup = await page.evaluate(() => {
+  const hint = document.querySelector('.actor-search-hint')
+  const code = document.querySelector('.actor-search-code')
+  const hintColor = hint ? getComputedStyle(hint).color : ''
+  const codeColor = code ? getComputedStyle(code).color : ''
+  return {
+    title: document.querySelector('.actor-search-dialog h2')?.textContent ?? '',
+    hint: hint?.textContent ?? '',
+    code: code?.textContent ?? '',
+    dimmer: hintColor !== codeColor
+  }
+})
+check(
+  '배우 검색 팝업에 품번 기준 안내가 흐리게 보임',
+  actorPopup.title.includes('배우 검색') &&
+    actorPopup.hint.includes('파일명의 품번을 기준으로 조회') &&
+    actorPopup.code.includes('MIFD-627') &&
+    actorPopup.dimmer,
+  actorPopup
+)
+await page.keyboard.press('Enter')
+await sleep(200)
+check('Enter로 배우 검색 팝업이 닫힘', (await page.locator('.actor-search-dialog').count()) === 0, null)
+await open(video)
+await page.waitForFunction(() => document.querySelector('.titlebar-name')?.textContent === '책갈피.mp4', null, { timeout: 10000 })
+await page.evaluate(() => {
+  window.__player.currentTime = 20
+  window.__player.pause()
+})
+await sleep(300)
+await page.mouse.click(stage.x + stage.width / 2, stage.y + stage.height / 2, { button: 'right' })
+await page.waitForSelector('.stage-menu-bookmark', { timeout: 2000 })
 await page.evaluate(() => window.__player.pause())
 const beforeMenu = (await cards()).length
 await page.locator('.stage-menu-bookmark').click()

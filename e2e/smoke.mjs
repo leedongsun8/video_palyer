@@ -681,6 +681,16 @@ try {
   s = await waitFor((s) => s.title === '02 MKV AC3.mkv' && !s.paused && s.t > 0.3, 10000)
   check('영상이 끝나면 다음 영상 재생', s.title === '02 MKV AC3.mkv' && !s.paused, s)
 
+  const actorStage = await page.locator('.stage').boundingBox()
+  await page.mouse.click(actorStage.x + actorStage.width / 2, actorStage.y + actorStage.height / 2, { button: 'right' })
+  await page.waitForSelector('.stage-menu-actor', { timeout: 2000 })
+  await page.locator('.stage-menu-actor').click()
+  await page.waitForSelector('.actor-search-dialog')
+  const actorHint = await page.locator('.actor-search-hint').innerText()
+  check('재생 화면 우클릭의 배우 검색에 품번 기준 안내', actorHint.includes('Looks up the product code in the file name'), actorHint)
+  await page.keyboard.press('Enter')
+  await page.waitForSelector('.actor-search-dialog', { state: 'detached' })
+
   // 10) 재생목록 탭
   const playingTitle = (await state()).title
   await page.locator('.playlist-tab-add').click()
