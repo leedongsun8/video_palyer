@@ -106,6 +106,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
   const nameQueryRef = useRef(nameQuery)
   nameQueryRef.current = nameQuery
   const [fullscreen, setFullscreen] = useState(false)
+  const [maximized, setMaximized] = useState(false)
   /** 전체화면에서 화면 끝에 마우스를 대면 잠깐 나오는 창 */
   const [edgePanel, setEdgePanel] = useState<'filter' | 'playlist' | 'bookmarks' | null>(null)
   const edgePanelRef = useRef(edgePanel)
@@ -722,9 +723,12 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
       setFullscreen(v)
       setEdgePanel(null)
     })
+    void window.api.isMaximized().then(setMaximized)
+    const offMax = window.api.onMaximizedChange(setMaximized)
     const offUpdate = window.api.onUpdateStatus(setUpdateStatus)
     return () => {
       offFs()
+      offMax()
       offUpdate()
     }
   }, [])
@@ -816,8 +820,17 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
     window.clearTimeout(hideTimer.current)
     hideTimer.current = window.setTimeout(() => setControlsVisible(false), HIDE_CONTROLS_MS)
   }, [])
-  const keepControls = player.paused || !player.info || menuOpen || helpOpen
+  /** 전체화면·최대화에서는 실수로 마우스가 움직여도 조작 줄이 나오지 않게 한다 */
+  const quietChrome = fullscreen || maximized
+  const keepControls = menuOpen || helpOpen || !player.info || (player.paused && !quietChrome)
   const showControls = controlsVisible || keepControls
+
+  useEffect(() => {
+    if (!quietChrome) return
+    window.clearTimeout(hideTimer.current)
+    setControlsVisible(false)
+    setEdgePanel(null)
+  }, [quietChrome])
 
   /** 일시정지하고 한 프레임 앞/뒤로. 프레임 속도를 모르면 30fps로 본다 */
   const stepFrame = (dir: 1 | -1): void => {
@@ -1216,7 +1229,10 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
     }
   }, [])
   const stagePointer = useStagePointer({
-    onClick: () => setTagPeek((n) => n + 1),
+    onClick: () => {
+      setTagPeek((n) => n + 1)
+      if (fullscreen || maximized) pokeControls()
+    },
     onDoubleClick: () => {
       if (player.info) player.togglePlay()
     },
@@ -1276,10 +1292,15 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
         } as CSSProperties
       }
       onMouseMove={(e) => {
-        pokeControls()
+        // 전체화면·최대화에서는 클릭으로 조작 줄이 나온 뒤에만 마우스 이동으로 유지한다
+        if (!quietChrome || showControls) pokeControls()
         if (!fullscreen) return
         // 밑장빼기 전체화면에서는 가장자리에 창을 띄우지 않는다
         if (deckActiveRef.current) {
+          if (edgePanelRef.current) setEdgePanel(null)
+          return
+        }
+        if (!showControls) {
           if (edgePanelRef.current) setEdgePanel(null)
           return
         }
