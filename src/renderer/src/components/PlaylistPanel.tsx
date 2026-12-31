@@ -178,18 +178,25 @@ export function PlaylistPanel({
   const fileRenameRef = useRef<HTMLInputElement>(null)
   const fileRenameBusy = useRef(false)
 
+  const renamingId = renaming?.id ?? null
   useEffect(() => {
-    if (renaming) renameRef.current?.select()
-  }, [renaming])
+    if (!renamingId) return
+    renameRef.current?.focus()
+    renameRef.current?.select()
+  }, [renamingId])
 
   const finishRename = (): void => {
     if (!renaming) return
     onRenameTab(renaming.id, renaming.name)
     setRenaming(null)
   }
+  const fileRenameId = fileRename?.id ?? null
   useEffect(() => {
-    if (fileRename) fileRenameRef.current?.select()
-  }, [fileRename])
+    // 글자를 칠 때마다 다시 고르면 다음 글자가 앞 글자를 덮어쓴다
+    if (!fileRenameId) return
+    fileRenameRef.current?.focus()
+    fileRenameRef.current?.select()
+  }, [fileRenameId])
 
   const finishFileRename = async (): Promise<void> => {
     if (!fileRename || fileRenameBusy.current) return
