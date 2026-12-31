@@ -415,6 +415,52 @@ await page.waitForFunction(() => document.querySelector('.titlebar-name')?.textC
 await sleep(500)
 check('다른 파일 열기 → 원래 크기', zoomedBefore > 1 && (await zoomState()).scale === 1, { zoomedBefore })
 
+// 23. 최대화에서는 클릭하기 전에 마우스를 움직여도 조작 줄이 나오지 않음
+const chrome = () =>
+  page.evaluate(() => {
+    const controls = document.querySelector('.controls')
+    return {
+      idle: !!document.querySelector('.app')?.classList.contains('idle'),
+      opacity: controls ? getComputedStyle(controls).opacity : null,
+      info: !!document.querySelector('.playback-info')
+    }
+  })
+await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].maximize())
+await sleep(800)
+w = await win()
+check('최대화', w.maximized, w)
+let p = await stageCenter()
+xdo('mousemove', '--sync', p.x - 40, p.y)
+await sleep(200)
+xdo('mousemove', '--sync', p.x + 40, p.y)
+await sleep(2800)
+let quiet = await chrome()
+check('최대화에서 마우스를 움직여도 조작 줄이 안 나옴', quiet.idle && quiet.opacity === '0', quiet)
+await clickAt(p)
+await sleep(300)
+quiet = await chrome()
+check('최대화에서 한 번 클릭하면 조작 줄과 재생 정보가 나옴', !quiet.idle && quiet.opacity !== '0' && quiet.info, quiet)
+xdo('mousemove', '--sync', p.x + 20, p.y + 10)
+await sleep(200)
+quiet = await chrome()
+check('최대화에서 클릭 뒤 마우스 이동은 조작 줄을 유지', !quiet.idle && quiet.opacity !== '0', quiet)
+await sleep(2800)
+quiet = await chrome()
+check('최대화에서 마우스를 멈추면 조작 줄이 다시 숨음', quiet.idle && quiet.opacity === '0', quiet)
+xdo('key', 'space')
+await sleep(2800)
+quiet = await chrome()
+check(
+  '최대화에서 일시정지해도 조작 줄이 계속 보이지 않음',
+  (await paused()) && quiet.idle && quiet.opacity === '0',
+  { paused: await paused(), ...quiet }
+)
+xdo('key', 'space')
+await sleep(300)
+await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].unmaximize())
+await sleep(600)
+check('최대화 해제', !(await win()).maximized)
+
 await app.close()
 rmSync(userData, { recursive: true, force: true })
 const failed = results.filter((r) => !r.ok)
