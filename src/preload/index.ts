@@ -13,6 +13,7 @@ import type {
   ResumeEntry,
   SavedPlaylist,
   Settings,
+  RenameResult,
   TrashResult,
   UpdateStatus
 } from '@shared/types'
@@ -84,6 +85,8 @@ const api = {
 
   /** 영상과 같은 이름의 자막까지 휴지통으로 보낸다 */
   trashMedia: (path: string): Promise<TrashResult> => ipcRenderer.invoke(IPC.trashMedia, path),
+  renameMedia: (path: string, stem: string): Promise<RenameResult> => ipcRenderer.invoke(IPC.renameMedia, path, stem),
+  fileSizes: (paths: string[]): Promise<Record<string, number>> => ipcRenderer.invoke(IPC.fileSizes, paths),
   showInFolder: (path: string): Promise<void> => ipcRenderer.invoke(IPC.showInFolder, path),
 
   setFullscreen: (value: boolean): Promise<void> => ipcRenderer.invoke(IPC.setFullscreen, value),

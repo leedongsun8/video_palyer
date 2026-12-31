@@ -83,6 +83,16 @@ const durations = await page.evaluate(() => [...document.querySelectorAll('.play
   duration: row.querySelector('.playlist-duration')?.textContent
 })))
 check('재생목록 파일명 뒤에 영상 시간', durations.length === 4 && durations.every((row) => row.duration === '01:00'), durations)
+const sizes = await page.evaluate(() => [...document.querySelectorAll('.playlist-item')].map((row) => ({
+  name: row.querySelector('.playlist-name')?.textContent,
+  size: row.querySelector('.playlist-size')?.textContent,
+  duration: row.querySelector('.playlist-duration')?.textContent
+})))
+check(
+  '시간 앞에 파일 용량',
+  sizes.length === 4 && sizes.every((row) => /^\d+(\.\d+)? (B|KB|MB|GB)$/.test(row.size ?? '') && row.duration === '01:00'),
+  sizes
+)
 const nowPlaying = await page.evaluate(() => {
   const active = document.querySelector('.playlist-item.active')
   const others = [...document.querySelectorAll('.playlist-item:not(.active)')]
@@ -163,6 +173,41 @@ await page.click('.delete-dialog .text-btn')
 await sleep(300)
 s = await state()
 check('취소 → 취소, 파일 그대로', !s.dialog && existsSync(join(folder, '다.mp4')) && s.title === '다.mp4', s)
+
+await page.locator('.playlist-item', { hasText: '다.mp4' }).first().click({ button: 'right' })
+await page.locator('.menu-item', { hasText: '이름 바꾸기' }).click()
+await page.waitForSelector('.playlist-file-name')
+await page.locator('.playlist-file-name').fill('가')
+await page.keyboard.press('Enter')
+await sleep(400)
+check(
+  '이미 있는 이름으로는 바꾸지 않음',
+  existsSync(join(folder, '다.mp4')) && existsSync(join(folder, '가.mp4')) && (await state()).title === '다.mp4',
+  await state()
+)
+await page.locator('.playlist-item', { hasText: '다.mp4' }).first().click({ button: 'right' })
+await page.locator('.menu-item', { hasText: '이름 바꾸기' }).click()
+await page.waitForSelector('.playlist-file-name')
+await page.locator('.playlist-file-name').fill('다-새이름')
+await page.keyboard.press('Enter')
+await page.waitForFunction(() => document.querySelector('.titlebar-name')?.textContent === '다-새이름.mp4', null, { timeout: 10000 }).catch(() => undefined)
+check(
+  '재생목록에서 이름을 바꾸면 파일과 자막이 따라감',
+  existsSync(join(folder, '다-새이름.mp4')) &&
+    existsSync(join(folder, '다-새이름.srt')) &&
+    !existsSync(join(folder, '다.mp4')) &&
+    !existsSync(join(folder, '다.srt')) &&
+    (await state()).title === '다-새이름.mp4' &&
+    (await state()).items.includes('다-새이름.mp4'),
+  await state()
+)
+await page.locator('.playlist-item', { hasText: '다-새이름.mp4' }).first().click({ button: 'right' })
+await page.locator('.menu-item', { hasText: '이름 바꾸기' }).click()
+await page.waitForSelector('.playlist-file-name')
+await page.locator('.playlist-file-name').fill('다')
+await page.keyboard.press('Enter')
+await page.waitForFunction(() => document.querySelector('.titlebar-name')?.textContent === '다.mp4', null, { timeout: 10000 }).catch(() => undefined)
+check('이름을 원래대로 되돌림', existsSync(join(folder, '다.mp4')) && existsSync(join(folder, '다.srt')), await state())
 
 // 7. Delete → Enter: 휴지통으로, 자막도 함께, 다음 영상 재생
 const countBefore = (await state()).items.length

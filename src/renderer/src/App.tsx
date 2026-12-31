@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Drag
 import { isSubtitlePath } from '@shared/formats'
 import { MIN_STAGE_HEIGHT, MIN_STAGE_WIDTH, clampPanelSize, type PanelKey } from '@shared/panelSize'
 import { EMPTY_CATALOG, catalogIsFiltering, groupTags, matchesCatalog, pruneTagIds } from '@shared/filters'
-import type { FilterCatalog, LockStatus, RepeatMode, Settings, ShuffleMode, UpdateStatus } from '@shared/types'
+import type { FilterCatalog, LockStatus, RenameResult, RepeatMode, Settings, ShuffleMode, UpdateStatus } from '@shared/types'
 import { BookmarksPanel } from './components/BookmarksPanel'
 import { Controls, SPEEDS } from './components/Controls'
 import { DeleteDialog } from './components/DeleteDialog'
@@ -691,6 +691,62 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
     if (index < list.length) void playIndex(index, true)
     else if (settingsRef.current.repeat === 'all') void playIndex(0, true)
   }, [removeItem, player, playIndex, playShuffled, showOsd, t])
+
+  const renameFile = useCallback(
+    async (index: number, stem: string): Promise<RenameResult> => {
+      const item = itemsRef.current[index]
+      if (!item) return { ok: false, reason: 'missing' }
+      const oldPath = item.path
+      const wasPlaying = !!player.info?.path && samePath(player.info.path, oldPath)
+      const time = wasPlaying ? player.getTime() : 0
+      const paused = player.paused
+      if (wasPlaying) {
+        const dur = player.duration
+        if (dur > 0 && time >= RESUME_MARGIN && time <= dur - RESUME_MARGIN) {
+          await window.api.setResume(oldPath, time, dur)
+        }
+        player.unload()
+      }
+      const result = await window.api.renameMedia(oldPath, stem)
+      if (!result.ok) {
+        if (result.reason === 'exists') showOsd(t('renameExists'))
+        else if (result.reason === 'invalid') showOsd(t('renameInvalid'))
+        else showOsd(t('renameFailed'))
+        if (wasPlaying) await player.load(oldPath, time, !paused)
+        return result
+      }
+      const nextPath = result.path
+      const nextItems = itemsRef.current.map((it) =>
+        samePath(it.path, oldPath) ? { ...it, path: nextPath, name: result.name } : it
+      )
+      itemsRef.current = nextItems
+      setItems(nextItems)
+      const nextTabs = tabsRef.current.map((tab) => ({
+        ...tab,
+        paths: tab.paths.map((path) => (samePath(path, oldPath) ? nextPath : path))
+      }))
+      tabsRef.current = nextTabs
+      setTabs(nextTabs)
+      setTagsByPath((prev) => {
+        const tags = prev[oldPath]
+        if (!tags) return prev
+        const next = { ...prev, [nextPath]: tags }
+        delete next[oldPath]
+        return next
+      })
+      void syncTags([nextPath])
+      if (settingsRef.current.deckVideo && samePath(settingsRef.current.deckVideo, oldPath)) {
+        updateSettings({ deckVideo: nextPath })
+      }
+      if (wasPlaying) {
+        await player.load(nextPath, time, !paused)
+        void window.api.markSeen(nextPath)
+      }
+      showOsd(t('renamed', { name: result.name }))
+      return result
+    },
+    [player, showOsd, syncTags, t, updateSettings]
+  )
 
   // ---------- 볼륨 / 전체화면 ----------
   useEffect(() => {
@@ -1590,6 +1646,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
                 const item = itemsRef.current[visibleIndexes[i]]
                 if (item) void window.api.showInFolder(item.path)
               }}
+              onRenameFile={(i, stem) => renameFile(visibleIndexes[i], stem)}
               onCycleShuffle={cycleShuffle}
               onAdd={() =>
                 void window.api.openFilesDialog().then((paths) => {
