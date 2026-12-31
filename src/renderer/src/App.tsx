@@ -13,6 +13,8 @@ import { PasswordDialog, type PasswordMode } from './components/PasswordDialog'
 import logo from '../../../build/icon.png'
 import { FolderOpenIcon } from './components/Icons'
 import { PlaylistPanel, type PlaylistItem } from './components/PlaylistPanel'
+import { DEFAULT_TAB_ID, playlistName } from '@shared/playlist'
+import type { PlaylistTab } from '@shared/types'
 import { SubtitleOverlay } from './components/SubtitleOverlay'
 import { Menu, MenuItem } from './components/Menu'
 import { PanelResizer } from './components/PanelResizer'
@@ -91,6 +93,9 @@ const samePath = (a: string, b: string): boolean =>
 function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledChange }: PlayerAppProps) {
   const t = useT()
   const stageRef = useRef<HTMLDivElement>(null)
+  const [tabs, setTabs] = useState<PlaylistTab[]>([{ id: DEFAULT_TAB_ID, name: '', paths: [], current: -1 }])
+  const [activeTabId, setActiveTabId] = useState(DEFAULT_TAB_ID)
+  const [playingTabId, setPlayingTabId] = useState<string | null>(null)
   const [items, setItems] = useState<PlaylistItem[]>([])
   const [currentIndex, setCurrentIndex] = useState(-1)
   const [fullscreen, setFullscreen] = useState(false)
@@ -130,6 +135,12 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
 
   const itemsRef = useRef(items)
   itemsRef.current = items
+  const tabsRef = useRef(tabs)
+  tabsRef.current = tabs
+  const activeTabIdRef = useRef(activeTabId)
+  activeTabIdRef.current = activeTabId
+  const playingTabIdRef = useRef(playingTabId)
+  playingTabIdRef.current = playingTabId
   const indexRef = useRef(currentIndex)
   const randomBagRef = useRef<{ key: string; queue: number[] } | null>(null)
   indexRef.current = currentIndex
@@ -283,6 +294,15 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
     setItems(next)
   }, [])
 
+  const rememberTab = useCallback((nextItems: PlaylistItem[], current = indexRef.current) => {
+    const id = activeTabIdRef.current
+    const next = tabsRef.current.map((tab) =>
+      tab.id === id ? { ...tab, paths: nextItems.map((it) => it.path), current } : tab
+    )
+    tabsRef.current = next
+    setTabs(next)
+  }, [])
+
   const playIndex = useCallback(
     async (index: number, fromHistory = false, autoplay = true) => {
       const item = itemsRef.current[index]
@@ -294,6 +314,9 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
       }
       indexRef.current = index
       setCurrentIndex(index)
+      setPlayingTabId(activeTabIdRef.current)
+      playingTabIdRef.current = activeTabIdRef.current
+      rememberTab(itemsRef.current, index)
       setResumeToast(null)
       // 랜덤(안 본 것만)에서는 열기만 해도 본 것으로 친다
       void window.api.markSeen(item.path)
@@ -306,8 +329,10 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
       const info = await player.load(item.path, start, autoplay)
       if (info && start > 0) setResumeToast(start)
     },
-    [player, setItemsSeen]
+    [player, setItemsSeen, rememberTab]
   )
+  const playIndexRef = useRef(playIndex)
+  playIndexRef.current = playIndex
 
   /** 랜덤 재생이 켜져 있으면 candidates 중 하나를 골라 재생하고 true를 돌려준다 */
   const playShuffled = useCallback(
@@ -364,6 +389,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
       const next = [...itemsRef.current, ...added]
       itemsRef.current = next
       setItems(next)
+      rememberTab(next)
       void syncTags(next.map((it) => it.path))
       if (playFirstAdded || indexRef.current === -1) {
         // 폴더나 여러 파일을 열었으면 랜덤 재생 설정에 따라 그중에서 고른다
@@ -372,7 +398,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
         void playIndex(opened[0])
       }
     },
-    [playIndex, playShuffled, subs, syncTags]
+    [playIndex, playShuffled, subs, syncTags, rememberTab]
   )
 
   const openFiles = useCallback(async () => {
@@ -395,27 +421,108 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
       setItems(next)
       historyRef.current = historyRef.current.filter((id) => id !== removed.id)
       const cur = indexRef.current
-      if (index < cur) {
-        indexRef.current = cur - 1
-        setCurrentIndex(cur - 1)
-      } else if (index === cur) {
+      let nextCurrent = cur
+      if (index < cur) nextCurrent = cur - 1
+      else if (index === cur) {
         saveResumeRef.current()
         player.unload()
-        indexRef.current = -1
-        setCurrentIndex(-1)
+        nextCurrent = -1
+        setPlayingTabId(null)
+        playingTabIdRef.current = null
       }
+      indexRef.current = nextCurrent
+      setCurrentIndex(nextCurrent)
+      rememberTab(next, nextCurrent)
     },
-    [player]
+    [player, rememberTab]
   )
   const clearPlaylist = useCallback(() => {
     saveResumeRef.current()
-    player.unload()
+    if (playingTabIdRef.current === activeTabIdRef.current) {
+      player.unload()
+      setPlayingTabId(null)
+      playingTabIdRef.current = null
+    }
     itemsRef.current = []
     historyRef.current = []
     setItems([])
     indexRef.current = -1
     setCurrentIndex(-1)
-  }, [player])
+    rememberTab([], -1)
+  }, [player, rememberTab])
+
+  const itemsFor = async (paths: string[]): Promise<PlaylistItem[]> => {
+    const seen = paths.length ? await window.api.getSeen(paths) : []
+    return paths.map((path, i) => ({
+      id: String(nextId++),
+      path,
+      name: fileName(path),
+      seen: seen[i] ?? false
+    }))
+  }
+
+  const showTab = async (id: string): Promise<void> => {
+    rememberTab(itemsRef.current, playingTabIdRef.current === activeTabIdRef.current ? indexRef.current : tabsRef.current.find((tab) => tab.id === activeTabIdRef.current)?.current ?? -1)
+    const tab = tabsRef.current.find((item) => item.id === id)
+    if (!tab) return
+    const next = await itemsFor(tab.paths)
+    activeTabIdRef.current = id
+    setActiveTabId(id)
+    itemsRef.current = next
+    setItems(next)
+    const playing = playingTabIdRef.current === id ? tab.current : -1
+    indexRef.current = playing
+    setCurrentIndex(playing)
+    void syncTags(tab.paths)
+  }
+
+  const selectTab = async (id: string): Promise<void> => {
+    if (id === activeTabIdRef.current) return
+    await showTab(id)
+  }
+
+  const playSaved = async (tabId: string, index: number, autoplay = false): Promise<void> => {
+    const tab = tabsRef.current.find((item) => item.id === tabId)
+    if (!tab?.paths[index]) return
+    if (tabId !== activeTabIdRef.current) await showTab(tabId)
+    if (itemsRef.current[index]) await playIndexRef.current(index, true, autoplay)
+  }
+  const playSavedRef = useRef(playSaved)
+  playSavedRef.current = playSaved
+
+  const addTab = (): void => {
+    rememberTab(itemsRef.current)
+    const tab: PlaylistTab = { id: `tab-${Date.now()}`, name: t('playlistTabNew'), paths: [], current: -1 }
+    const next = [...tabsRef.current, tab]
+    tabsRef.current = next
+    setTabs(next)
+    void showTab(tab.id)
+  }
+
+  const renameTab = (id: string, name: string): void => {
+    const nextName = name.trim().slice(0, 40)
+    if (!nextName) return
+    const next = tabsRef.current.map((tab) => (tab.id === id ? { ...tab, name: nextName } : tab))
+    tabsRef.current = next
+    setTabs(next)
+  }
+
+  const deleteTab = (id: string): void => {
+    if (tabsRef.current.length < 2) return
+    const tab = tabsRef.current.find((item) => item.id === id)
+    if (!tab) return
+    if (tab.paths.length && !window.confirm(t('playlistTabDeleteConfirm'))) return
+    if (playingTabIdRef.current === id) {
+      saveResumeRef.current()
+      player.unload()
+      setPlayingTabId(null)
+      playingTabIdRef.current = null
+    }
+    const next = tabsRef.current.filter((item) => item.id !== id)
+    tabsRef.current = next
+    setTabs(next)
+    if (activeTabIdRef.current === id) void showTab(next[0].id)
+  }
 
   const visibleIndexes = items
     .map((_, i) => i)
@@ -430,7 +537,9 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
     )
   const filtering = catalog.untaggedOnly || catalog.activeTagIds.length > 0
   const visibleItems = visibleIndexes.map((i) => items[i])
-  const visibleCurrent = visibleIndexes.indexOf(currentIndex)
+  const visibleCurrent = playingTabId === activeTabId ? visibleIndexes.indexOf(currentIndex) : -1
+  const playingTab = tabs.find((tab) => tab.id === playingTabId)
+  const playingName = playingTab && playingTab.current >= 0 ? fileName(playingTab.paths[playingTab.current] ?? '') : null
   const shuffleOn = settings.shuffle !== 'off'
   const hasPrev =
     visibleCurrent > 0 || ((settings.repeat === 'all' || shuffleOn) && visibleItems.length > 1)
@@ -603,8 +712,6 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
   // 지난번 재생목록을 되살린 뒤, 파일 연결(더블클릭)이나 두 번째 실행에서 넘어온 파일을 연다
   const addPathsRef = useRef(addPaths)
   addPathsRef.current = addPaths
-  const playIndexRef = useRef(playIndex)
-  playIndexRef.current = playIndex
   const [restored, setRestored] = useState(false)
   useEffect(() => {
     let cancelled = false
@@ -612,10 +719,16 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
     void (async () => {
       const saved = await window.api.getPlaylist()
       if (cancelled) return
-      if (saved.paths.length && itemsRef.current.length === 0) {
-        const seen = await window.api.getSeen(saved.paths)
+      tabsRef.current = saved.tabs
+      setTabs(saved.tabs)
+      setActiveTabId(saved.activeId)
+      activeTabIdRef.current = saved.activeId
+      const active = saved.tabs.find((tab) => tab.id === saved.activeId) ?? saved.tabs[0]
+      const allPaths = [...new Set(saved.tabs.flatMap((tab) => tab.paths))]
+      if (active.paths.length && itemsRef.current.length === 0) {
+        const seen = await window.api.getSeen(active.paths)
         if (cancelled) return
-        const restoredItems = saved.paths.map((path, i) => ({
+        const restoredItems = active.paths.map((path, i) => ({
           id: String(nextId++),
           path,
           name: fileName(path),
@@ -623,13 +736,13 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
         }))
         itemsRef.current = restoredItems
         setItems(restoredItems)
-        {
-          const synced = await window.api.syncTagsForPaths(saved.paths)
-          if (cancelled) return
-          catalogRef.current = synced.catalog
-          setCatalog(synced.catalog)
-          setTagsByPath((prev) => ({ ...prev, ...synced.tagsByPath }))
-        }
+      }
+      if (allPaths.length) {
+        const synced = await window.api.syncTagsForPaths(allPaths)
+        if (cancelled) return
+        catalogRef.current = synced.catalog
+        setCatalog(synced.catalog)
+        setTagsByPath((prev) => ({ ...prev, ...synced.tagsByPath }))
       }
       setRestored(true)
       const pending = await window.api.takePendingFiles()
@@ -638,12 +751,17 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
       const deck = await window.api.getDeckState()
       if (cancelled) return
       const resumeDeck = deck.active && !!settingsRef.current.deckVideo
-      // 보던 파일은 일시정지 상태로 열어 둔다. 밑장빼기 중이면 그 영상을 연다
-      if (!resumeDeck && !pending.length && saved.current >= 0 && indexRef.current === -1 && itemsRef.current[saved.current])
-        void playIndexRef.current(saved.current, true, false)
+      const playing = saved.tabs.find((tab) => tab.id === saved.playingId)
+      // 보던 파일은 일시정지 상태로 열어 둔다. 다른 탭을 보고 있었으면 그 탭은 그대로 둔다
+      if (!resumeDeck && !pending.length && playing && playing.current >= 0 && indexRef.current === -1) {
+        if (playing.id === saved.activeId && itemsRef.current[playing.current])
+          void playIndexRef.current(playing.current, true, false)
+        else void playSavedRef.current(playing.id, playing.current)
+      }
       // 밑장빼기 중에 종료했으면 밑장빼기 영상을 이어서 연다
       if (resumeDeck) {
         deckReturnRef.current = deck.returnIndex
+        deckReturnTabRef.current = deck.returnTabId ?? saved.activeId
         void enterDeckRef.current(true, true)
       }
     })()
@@ -655,8 +773,17 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
 
   useEffect(() => {
     if (!restored) return
-    void window.api.savePlaylist({ paths: items.map((it) => it.path), current: currentIndex })
-  }, [restored, items, currentIndex])
+    const next = tabs.map((tab) =>
+      tab.id === activeTabId
+        ? {
+            ...tab,
+            paths: items.map((it) => it.path),
+            current: playingTabId === tab.id && currentIndex >= 0 ? currentIndex : tab.current
+          }
+        : tab
+    )
+    void window.api.savePlaylist({ tabs: next, activeId: activeTabId, playingId: playingTabId })
+  }, [restored, items, currentIndex, tabs, activeTabId, playingTabId])
 
   useEffect(() => {
     void window.api.setTitle(player.info ? `${player.info.name} - ${t('appName')}` : t('appName'))
@@ -940,6 +1067,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
 
   // ---------- 밑장빼기 ----------
   const deckReturnRef = useRef(-1)
+  const deckReturnTabRef = useRef<string | null>(null)
   const enterDeck = async (startPaused = false, keepReturn = false): Promise<void> => {
     const video = settingsRef.current.deckVideo
     if (!video) {
@@ -951,14 +1079,18 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
     if (!keepReturn && !deckActiveRef.current) {
       const st = settingsRef.current
       deckReturnRef.current = indexRef.current
+      deckReturnTabRef.current = playingTabIdRef.current ?? activeTabIdRef.current
       saveResumeRef.current()
       void window.api.setDeckState({
         active: true,
         panels: { filterOpen: st.filterOpen, playlistOpen: st.playlistOpen, bookmarksOpen: st.bookmarksOpen },
-        returnIndex: indexRef.current
+        returnIndex: indexRef.current,
+        returnTabId: deckReturnTabRef.current
       })
     } else if (deckReturnRef.current < 0) {
-      deckReturnRef.current = (await window.api.getDeckState()).returnIndex
+      const deck = await window.api.getDeckState()
+      deckReturnRef.current = deck.returnIndex
+      deckReturnTabRef.current = deck.returnTabId ?? null
     }
     setDeckActive(true)
     deckActiveRef.current = true
@@ -973,13 +1105,15 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
   }
   const leaveDeck = async (): Promise<void> => {
     const state = await window.api.getDeckState()
-    void window.api.setDeckState({ active: false, panels: null, returnIndex: -1 })
+    void window.api.setDeckState({ active: false, panels: null, returnIndex: -1, returnTabId: null })
     setDeckActive(false)
     deckActiveRef.current = false
     if (state.panels) updateSettings(state.panels)
     const back = deckReturnRef.current >= 0 ? deckReturnRef.current : state.returnIndex
+    const backTab = deckReturnTabRef.current ?? state.returnTabId ?? activeTabIdRef.current
     deckReturnRef.current = -1
-    if (back >= 0 && itemsRef.current[back]) void playIndexRef.current(back, true, true)
+    deckReturnTabRef.current = null
+    if (back >= 0) void playSavedRef.current(backTab, back, true)
     showOsd(t('deckBack'))
   }
   const toggleDeck = (): void => {
@@ -1307,9 +1441,19 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
             <PlaylistPanel
               open={fullscreen || settings.playlistOpen}
               onToggleOpen={() => (fullscreen ? setEdgePanel(null) : updateSettings({ playlistOpen: !settings.playlistOpen }))}
+              tabs={tabs.map((tab) => ({ id: tab.id, name: playlistName(tab, t('playlist')) }))}
+              activeTabId={activeTabId}
               items={visibleItems}
               currentIndex={visibleCurrent}
-              hiddenNowPlaying={visibleCurrent < 0 && currentIndex >= 0 ? items[currentIndex]?.name : null}
+              hiddenNowPlaying={
+                playingTabId && (playingTabId !== activeTabId || (visibleCurrent < 0 && currentIndex >= 0))
+                  ? playingName
+                  : null
+              }
+              onSelectTab={(id) => void selectTab(id)}
+              onAddTab={addTab}
+              onRenameTab={renameTab}
+              onDeleteTab={deleteTab}
               emptyMessage={
                 filtering && items.length > 0 ? t('playlistFilteredEmpty') : undefined
               }

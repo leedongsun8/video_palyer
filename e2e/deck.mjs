@@ -167,9 +167,9 @@ await sleep(300)
 
 const markPath = await page.evaluate(() => document.querySelector('.playlist-item.active, .playlist-item')?.getAttribute('title') || '')
 const marksBefore = await page.evaluate(async () => {
-  const paths = (await window.api.getPlaylist()).paths
-  const current = (await window.api.getPlaylist()).current
-  const path = paths[current]
+  const saved = await window.api.getPlaylist()
+  const tab = saved.tabs.find((item) => item.id === saved.playingId) ?? saved.tabs[0]
+  const path = tab?.paths[tab.current]
   return { path, count: path ? (await window.api.getBookmarks(path)).length : -1 }
 })
 const bar = await page.locator('.seekbar').boundingBox()

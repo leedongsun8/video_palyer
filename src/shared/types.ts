@@ -48,10 +48,19 @@ export interface SubtitleFile {
   label: string
 }
 
-/** 종료할 때의 재생목록. current는 보던 항목의 위치(-1이면 없음) */
-export interface SavedPlaylist {
+/** 재생목록 탭 하나. current는 그 탭에서 마지막으로 연 위치(-1이면 없음) */
+export interface PlaylistTab {
+  id: string
+  name: string
   paths: string[]
   current: number
+}
+
+/** 종료할 때의 재생목록. playingId는 마지막으로 재생한 탭 */
+export interface SavedPlaylist {
+  tabs: PlaylistTab[]
+  activeId: string
+  playingId: string | null
 }
 
 export interface ResumeEntry {
@@ -148,6 +157,8 @@ export interface DeckState {
   panels: { filterOpen: boolean; playlistOpen: boolean; bookmarksOpen: boolean } | null
   /** 밑장빼기 전에 보던 재생목록 위치. 돌아가기는 이번 실행에서만 */
   returnIndex: number
+  /** 밑장빼기 전에 보던 재생목록 탭 */
+  returnTabId?: string | null
 }
 
 export type TrashResult = { ok: true; trashed: string[] } | { ok: false; message: string }

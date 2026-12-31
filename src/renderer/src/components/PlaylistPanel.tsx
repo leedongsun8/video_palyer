@@ -55,7 +55,14 @@ export interface PlaylistItem {
   seen: boolean
 }
 
+export interface PlaylistTabView {
+  id: string
+  name: string
+}
+
 interface Props {
+  tabs: PlaylistTabView[]
+  activeTabId: string
   items: PlaylistItem[]
   currentIndex: number
   /** 필터 때문에 목록에서 빠진, 지금 재생 중인 파일명 */
@@ -77,11 +84,17 @@ interface Props {
   onClear: () => void
   onCycleRepeat: () => void
   onCycleShuffle: () => void
+  onSelectTab: (id: string) => void
+  onAddTab: () => void
+  onRenameTab: (id: string, name: string) => void
+  onDeleteTab: (id: string) => void
 }
 
 const CONTEXT_MENU_HEIGHT = 280
 
 export function PlaylistPanel({
+  tabs,
+  activeTabId,
   items,
   currentIndex,
   hiddenNowPlaying,
@@ -100,7 +113,11 @@ export function PlaylistPanel({
   onAddFolder,
   onClear,
   onCycleRepeat,
-  onCycleShuffle
+  onCycleShuffle,
+  onSelectTab,
+  onAddTab,
+  onRenameTab,
+  onDeleteTab
 }: Props) {
   const t = useT()
   const listRef = useRef<HTMLOListElement>(null)
@@ -108,6 +125,19 @@ export function PlaylistPanel({
   const followRef = useRef(true)
   const programmaticRef = useRef(false)
   const [context, setContext] = useState<{ id: string; x: number; y: number } | null>(null)
+  const [tabMenu, setTabMenu] = useState<{ id: string; x: number; y: number } | null>(null)
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
+  const renameRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (renaming) renameRef.current?.select()
+  }, [renaming])
+
+  const finishRename = (): void => {
+    if (!renaming) return
+    onRenameTab(renaming.id, renaming.name)
+    setRenaming(null)
+  }
   const durations = useDurations(items.map((it) => it.path))
   const itemKey = items.map((it) => it.id).join('\n')
 
@@ -214,6 +244,42 @@ export function PlaylistPanel({
           )}
         </div>
       </header>
+      <div className="playlist-tabs">
+        {tabs.map((tab) =>
+          renaming?.id === tab.id ? (
+            <input
+              key={tab.id}
+              ref={renameRef}
+              className="playlist-tab-name"
+              value={renaming.name}
+              maxLength={40}
+              onChange={(e) => setRenaming({ id: tab.id, name: e.target.value })}
+              onBlur={finishRename}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') finishRename()
+                if (e.key === 'Escape') setRenaming(null)
+              }}
+            />
+          ) : (
+            <button
+              key={tab.id}
+              className={`playlist-tab${tab.id === activeTabId ? ' active' : ''}`}
+              title={tab.name}
+              onClick={() => onSelectTab(tab.id)}
+              onDoubleClick={() => setRenaming({ id: tab.id, name: tab.name })}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                setTabMenu({ id: tab.id, x: e.clientX, y: e.clientY })
+              }}
+            >
+              {tab.name}
+            </button>
+          )
+        )}
+        <button className="playlist-tab-add" title={t('playlistTabAdd')} aria-label={t('playlistTabAdd')} onClick={onAddTab}>
+          +
+        </button>
+      </div>
       {hiddenNowPlaying && (
         <div className="playlist-now" title={hiddenNowPlaying}>
           <span className="playlist-now-icon">
@@ -287,6 +353,38 @@ export function PlaylistPanel({
           <MenuDivider />
           <MenuItem onClick={runContext(onDelete)} hint="Del">
             <span className="danger-text">{t('deleteFile')}</span>
+          </MenuItem>
+        </Menu>
+      )}
+      {tabMenu && (
+        <Menu
+          onClose={() => setTabMenu(null)}
+          style={{
+            position: 'fixed',
+            left: Math.min(tabMenu.x, window.innerWidth - 200),
+            right: 'auto',
+            top: Math.min(tabMenu.y, window.innerHeight - 90),
+            bottom: 'auto'
+          }}
+        >
+          <MenuItem
+            onClick={() => {
+              const tab = tabs.find((item) => item.id === tabMenu.id)
+              setTabMenu(null)
+              if (tab) setRenaming({ id: tab.id, name: tab.name })
+            }}
+          >
+            {t('playlistTabRename')}
+          </MenuItem>
+          <MenuItem
+            disabled={tabs.length < 2}
+            onClick={() => {
+              const id = tabMenu.id
+              setTabMenu(null)
+              if (tabs.length > 1) onDeleteTab(id)
+            }}
+          >
+            <span className="danger-text">{t('playlistTabDelete')}</span>
           </MenuItem>
         </Menu>
       )}
