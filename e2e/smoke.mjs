@@ -155,7 +155,7 @@ try {
   await sleep(300)
   check('Space 일시정지', (await state()).paused)
   const seekH = await page.evaluate(() => document.querySelector('.seekbar')?.getBoundingClientRect().height ?? 0)
-  check('탐색 바 누르는 영역이 넓음(28px+)', seekH >= 28, { seekH })
+  check('탐색 바 누르는 영역이 넓음(48px+)', seekH >= 48, { seekH })
   await page.keyboard.press('Space')
   await page.keyboard.press(']')
   await sleep(200)
@@ -190,7 +190,37 @@ try {
     !!seekOsd?.text?.includes('+5초') && /\d:\d\d/.test(seekOsd?.text ?? '') && seekOsd.raised && seekOsd.aboveControls && seekOsd.lowerHalf,
     seekOsd
   )
-  await page.keyboard.press('Space')
+  await page.evaluate(() => window.__player.pause())
+  await page.click('button[title="설정"]')
+  await page.locator('.seek-step-row').nth(0).locator('input').fill('8')
+  await page.locator('.seek-step-row').nth(3).locator('input').fill('3')
+  await page.locator('.seek-step-row').nth(3).locator('button', { hasText: '프레임' }).click()
+  await page.mouse.click(640, 180)
+  await page.evaluate(() => {
+    window.__player.currentTime = 4
+    window.__player.pause()
+  })
+  await sleep(300)
+  const customBefore = (await state()).t
+  await page.keyboard.press('ArrowRight')
+  await sleep(400)
+  const customAfter = (await state()).t
+  check('설정한 8초만큼 화살표로 건너뜀', customAfter - customBefore >= 7.4 && customAfter - customBefore <= 8.6, {
+    customBefore,
+    customAfter
+  })
+  await page.keyboard.press('Alt+ArrowRight')
+  await sleep(400)
+  const frameJump = Math.round(((await state()).t - customAfter) * 30)
+  check('Alt 건너뛰기를 3프레임으로 바꾸면 3프레임 이동', frameJump === 3 && (await state()).paused, {
+    frameJump,
+    t: (await state()).t
+  })
+  await page.click('button[title="설정"]')
+  await page.locator('.seek-step-row').nth(0).locator('input').fill('5')
+  await page.locator('.seek-step-row').nth(3).locator('input').fill('1')
+  await page.mouse.click(640, 180)
+  await page.evaluate(() => window.__player.pause())
   await sleep(200)
   await page.keyboard.press('Numpad5')
   await sleep(400)
@@ -414,7 +444,7 @@ try {
   await holdKey(false, 'HanjaMode', 'ControlRight')
   await sleep(400)
   s = await state()
-  check('오른쪽 한자+→ 1분', s.t >= 59 && !!s.osd?.includes('1분'), { t: s.t, osd: s.osd })
+  check('오른쪽 한자+→ 60초', s.t >= 59 && !!s.osd?.includes('+60초'), { t: s.t, osd: s.osd })
 
   // 7-2) 이어서 재생 끄기/켜기
   const firstItem = page.locator('.playlist-item').first()
@@ -499,6 +529,29 @@ try {
   await page.keyboard.press('f')
   await sleep(800)
   check('업데이트 확인 뒤 전체화면 종료', !(await fsOn()))
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].maximize())
+  await sleep(400)
+  await page.mouse.move(640, 300)
+  await sleep(2800)
+  await page.mouse.move(660, 320)
+  await sleep(200)
+  const maxIdle = await page.evaluate(() => {
+    const appEl = document.querySelector('.app')
+    const controls = document.querySelector('.controls')
+    return {
+      maximized: !!appEl?.classList.contains('maximized'),
+      idle: !!appEl?.classList.contains('idle'),
+      cursor: appEl ? getComputedStyle(appEl).cursor : null,
+      controlsOpacity: controls ? getComputedStyle(controls).opacity : null
+    }
+  })
+  check(
+    '최대화에서 조작 줄이 숨어도 포인터는 보이고 조작 줄은 숨은 채',
+    maxIdle.maximized && maxIdle.idle && maxIdle.cursor !== 'none' && maxIdle.controlsOpacity === '0',
+    maxIdle
+  )
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].unmaximize())
+  await sleep(400)
   await click('button[title="설정"]')
   check(
     '설정 메뉴에서 설치할 수 있음',

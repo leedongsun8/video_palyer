@@ -6,6 +6,7 @@ import type { DeckState, FilterCatalog, ResumeEntry, SavedPlaylist, Settings, Vi
 import { sanitizeBookmarks, type Bookmark } from '@shared/bookmarks'
 import { emptyPlaylist, normalizePlaylist } from '@shared/playlist'
 import { normalizeSettings } from '@shared/settings'
+import { DEFAULT_SEEK_ALT, DEFAULT_SEEK_ARROW, DEFAULT_SEEK_CTRL, DEFAULT_SEEK_SHIFT } from '@shared/seekSteps'
 
 const DEFAULT_SETTINGS: Settings = {
   volume: 1,
@@ -28,7 +29,11 @@ const DEFAULT_SETTINGS: Settings = {
   bookmarkRandomIds: [],
   bookmarkCardWidth: 112,
   deckVideo: null,
-  deckKey: null
+  deckKey: null,
+  seekArrow: DEFAULT_SEEK_ARROW,
+  seekShift: DEFAULT_SEEK_SHIFT,
+  seekCtrl: DEFAULT_SEEK_CTRL,
+  seekAlt: DEFAULT_SEEK_ALT
 }
 
 const MAX_RESUME_ENTRIES = 500

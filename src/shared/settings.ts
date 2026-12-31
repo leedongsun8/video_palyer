@@ -1,3 +1,4 @@
+import { DEFAULT_SEEK_ALT, DEFAULT_SEEK_ARROW, DEFAULT_SEEK_CTRL, DEFAULT_SEEK_SHIFT, normalizeSeekStep } from './seekSteps'
 import type { Language, RepeatMode, Settings, ShuffleMode, UpdateChannel } from './types'
 
 const LANGUAGES: readonly Language[] = ['ko', 'en']
@@ -49,6 +50,10 @@ export function normalizeSettings(raw: unknown, defaults: Settings): Settings {
       : defaults.bookmarkRandomIds,
     bookmarkCardWidth: num(data.bookmarkCardWidth, defaults.bookmarkCardWidth),
     deckVideo: textOrNull(data.deckVideo, defaults.deckVideo),
-    deckKey: textOrNull(data.deckKey, defaults.deckKey)
+    deckKey: textOrNull(data.deckKey, defaults.deckKey),
+    seekArrow: normalizeSeekStep(data.seekArrow, defaults.seekArrow ?? DEFAULT_SEEK_ARROW),
+    seekShift: normalizeSeekStep(data.seekShift, defaults.seekShift ?? DEFAULT_SEEK_SHIFT),
+    seekCtrl: normalizeSeekStep(data.seekCtrl, defaults.seekCtrl ?? DEFAULT_SEEK_CTRL),
+    seekAlt: normalizeSeekStep(data.seekAlt, defaults.seekAlt ?? DEFAULT_SEEK_ALT)
   }
 }

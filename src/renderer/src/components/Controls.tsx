@@ -4,6 +4,7 @@ import {
   type Language,
   type RepeatMode,
   type ShuffleMode,
+  type SeekStep,
   type Settings,
   type UpdateChannel,
   type UpdateStatus
@@ -31,6 +32,44 @@ import {
 import { Menu, MenuDivider, MenuItem } from './Menu'
 import type { PasswordMode } from './PasswordDialog'
 import { SeekBar } from './SeekBar'
+
+function SeekStepRow({
+  label,
+  value,
+  onChange
+}: {
+  label: string
+  value: SeekStep
+  onChange: (step: SeekStep) => void
+}) {
+  const t = useT()
+  return (
+    <div className="menu-row seek-step-row">
+      <span>{label}</span>
+      <input
+        type="number"
+        min={1}
+        max={value.unit === 'frames' ? 999 : 3600}
+        value={value.amount}
+        aria-label={label}
+        onChange={(e) => {
+          const amount = Math.round(Number(e.target.value))
+          if (!Number.isFinite(amount)) return
+          const max = value.unit === 'frames' ? 999 : 3600
+          onChange({ ...value, amount: Math.min(max, Math.max(1, amount)) })
+        }}
+      />
+      <div className="segmented">
+        <button className={value.unit === 'seconds' ? 'active' : ''} onClick={() => onChange({ ...value, unit: 'seconds' })}>
+          {t('seekUnitSeconds')}
+        </button>
+        <button className={value.unit === 'frames' ? 'active' : ''} onClick={() => onChange({ ...value, unit: 'frames' })}>
+          {t('seekUnitFrames')}
+        </button>
+      </div>
+    </div>
+  )
+}
 
 export const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 3]
 const SUBTITLE_SIZES = [24, 28, 32, 40, 48, 56]
@@ -112,7 +151,7 @@ export function Controls(props: Props) {
         onAddBookmark={props.onAddBookmark}
       />
       <div className="controls-row">
-        <div className="controls-group">
+        <div className="controls-group controls-transport">
           <button className="icon-btn" title={t('previous')} onClick={props.onPrev} disabled={!props.hasPrev}>
             <PrevIcon />
           </button>
@@ -153,7 +192,7 @@ export function Controls(props: Props) {
           </span>
         </div>
 
-        <div className="controls-group">
+        <div className="controls-group controls-tools">
           <div className="menu-anchor">
             <button
               className={`icon-btn${player.rate !== 1 ? ' on' : ''}`}
@@ -370,6 +409,22 @@ export function Controls(props: Props) {
                     ))}
                   </div>
                 </div>
+                <div className="menu-note">{t('seekSteps')}</div>
+                {(
+                  [
+                    ['seekArrow', 'seekArrow'],
+                    ['seekShift', 'seekShift'],
+                    ['seekCtrl', 'seekCtrl'],
+                    ['seekAlt', 'seekAlt']
+                  ] as const
+                ).map(([key, label]) => (
+                  <SeekStepRow
+                    key={key}
+                    label={t(label)}
+                    value={settings[key]}
+                    onChange={(step) => props.onSettings({ [key]: step })}
+                  />
+                ))}
                 <div className="menu-row" title={t('gpuTranscodeHint')}>
                   <span>{t('gpuTranscode')}</span>
                   <div className="segmented">
