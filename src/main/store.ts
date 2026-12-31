@@ -4,6 +4,7 @@ import { app } from 'electron'
 import { EMPTY_CATALOG } from '@shared/filters'
 import type { DeckState, FilterCatalog, ResumeEntry, SavedPlaylist, Settings, VideoTagMap } from '@shared/types'
 import { sanitizeBookmarks, type Bookmark } from '@shared/bookmarks'
+import { emptyPlaylist, normalizePlaylist } from '@shared/playlist'
 
 const DEFAULT_SETTINGS: Settings = {
   volume: 1,
@@ -140,7 +141,7 @@ export function initStore(): void {
   settings = new JsonFile('settings.json', DEFAULT_SETTINGS)
   resume = new JsonFile('resume.json', {})
   seen = new JsonFile('seen.json', {})
-  playlist = new JsonFile<SavedPlaylist>('playlist.json', { paths: [], current: -1 })
+  playlist = new JsonFile<SavedPlaylist>('playlist.json', emptyPlaylist())
   catalog = new JsonFile<FilterCatalog>('filter-catalog.json', EMPTY_CATALOG)
   videoTags = new JsonFile<VideoTagMap>('video-tag-ids.json', {})
   tagsByFingerprint = new JsonFile<Record<string, string[]>>('video-tags.json', {})
@@ -210,14 +211,11 @@ export function clearSeen(paths: string[]): void {
 
 /** 저장된 재생목록. 그사이 지우거나 옮긴 파일은 뺀다 */
 export function getPlaylist(): SavedPlaylist {
-  const { paths, current } = playlist.get()
-  const currentPath = paths[current]
-  const existing = paths.filter((p) => typeof p === 'string' && existsSync(p))
-  return { paths: existing, current: currentPath ? existing.indexOf(currentPath) : -1 }
+  return normalizePlaylist(playlist.get(), existsSync)
 }
 
 export function savePlaylist(next: SavedPlaylist): void {
-  playlist.set({ paths: next.paths, current: next.current })
+  playlist.set(normalizePlaylist(next))
 }
 
 export function getFilterCatalog(): FilterCatalog {

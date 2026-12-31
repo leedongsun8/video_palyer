@@ -20,7 +20,7 @@ const check = (name, ok, detail) => {
   console.log(ok ? 'PASS' : 'FAIL', name, ok ? '' : JSON.stringify(detail))
 }
 
-const app = await electron.launch({
+let app = await electron.launch({
   cwd: join(import.meta.dirname, '..'),
   args: ['.', '--no-sandbox', FILES.mp4],
   env: { ...process.env, VP_USER_DATA: userData },
@@ -28,7 +28,7 @@ const app = await electron.launch({
     ? { dir: join(OUT, 'video'), size: { width: 1280, height: 760 } }
     : undefined
 })
-const page = await app.firstWindow()
+let page = await app.firstWindow()
 page.on('pageerror', (e) => console.log('[pageerror]', e))
 await page.waitForSelector('.video')
 const shot = async (name) => {
@@ -363,6 +363,33 @@ try {
   await setTime(59.4)
   s = await waitFor((s) => s.title === '02 MKV AC3.mkv' && !s.paused && s.t > 0.3, 10000)
   check('영상이 끝나면 다음 영상 재생', s.title === '02 MKV AC3.mkv' && !s.paused, s)
+
+  // 10) 재생목록 탭
+  const playingTitle = (await state()).title
+  await page.locator('.playlist-tab-add').click()
+  await page.locator('.playlist-tab', { hasText: 'New tab' }).dblclick()
+  await page.waitForSelector('.playlist-tab-name')
+  await page.locator('.playlist-tab-name').fill('Drama')
+  await page.keyboard.press('Enter')
+  await sleep(300)
+  const tabNames = await page.evaluate(() => [...document.querySelectorAll('.playlist-tab')].map((el) => el.textContent))
+  check('탭을 추가하고 이름을 바꿈', tabNames.includes('Drama') && (await page.locator('.playlist-item').count()) === 0, tabNames)
+  check('다른 탭을 봐도 재생은 그대로', (await state()).title === playingTitle && !(await state()).paused, await state())
+  await page.locator('.playlist-tab', { hasText: 'Playlist' }).click()
+  await page.waitForSelector('.playlist-item')
+  check('원래 탭으로 돌아가면 목록이 다시 보임', (await page.locator('.playlist-item').count()) > 0, await page.locator('.playlist-item').count())
+
+  await sleep(700)
+  await app.close()
+  app = await electron.launch({
+    cwd: join(import.meta.dirname, '..'),
+    args: ['.', '--no-sandbox'],
+    env: { ...process.env, VP_USER_DATA: userData }
+  })
+  page = await app.firstWindow()
+  await page.waitForSelector('.playlist-tab')
+  const savedTabs = await page.evaluate(() => [...document.querySelectorAll('.playlist-tab')].map((el) => el.textContent))
+  check('다시 켜도 탭이 남아 있음', savedTabs.includes('Drama') && savedTabs.includes('Playlist'), savedTabs)
 } finally {
   await app.close()
   rmSync(userData, { recursive: true, force: true })

@@ -1258,6 +1258,47 @@ button:disabled {
   position: relative;
 }
 
+.playlist-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  padding: 6px 8px 0;
+  overflow-x: auto;
+}
+
+.playlist-tab,
+.playlist-tab-add,
+.playlist-tab-name {
+  flex: 0 0 auto;
+  max-width: 120px;
+  padding: 5px 10px;
+  border-radius: 7px 7px 0 0;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  background: transparent;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.playlist-tab.active {
+  color: var(--text);
+  background: var(--panel-2);
+}
+
+.playlist-tab-add {
+  max-width: none;
+  color: var(--text);
+}
+
+.playlist-tab-name {
+  max-width: 140px;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  outline: none;
+}
+
 .playlist-header {
   display: flex;
   flex-wrap: wrap;
