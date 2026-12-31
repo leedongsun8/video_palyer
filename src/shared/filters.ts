@@ -181,6 +181,7 @@ export function allTagIds(catalog: FilterCatalog): Set<string> {
 
 /** 카탈로그에 없는 id(지운 태그)를 뺀다 */
 export function pruneTagIds(catalog: FilterCatalog, ids: readonly string[]): string[] {
+  if (!Array.isArray(ids)) return []
   const known = allTagIds(catalog)
   return [...new Set(ids.filter((id) => known.has(id)))]
 }

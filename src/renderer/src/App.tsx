@@ -48,12 +48,13 @@ const RESUME_MARGIN = 10
 export default function App() {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [lock, setLock] = useState<LockStatus | null>(null)
+  const [bootError, setBootError] = useState(false)
   /** 한 번이라도 풀렸으면 본체를 띄워 둔다. 이후 다시 잠기면 위에 잠금 화면만 덮는다 */
   const [started, setStarted] = useState(false)
 
   useEffect(() => {
-    void window.api.getSettings().then(setSettings)
-    void window.api.getLockStatus().then(setLock)
+    void window.api.getSettings().then(setSettings).catch(() => setBootError(true))
+    void window.api.getLockStatus().then(setLock).catch(() => setBootError(true))
     return window.api.onLockChange((locked) => setLock((prev) => ({ enabled: prev?.enabled ?? true, locked })))
   }, [])
 
@@ -62,7 +63,9 @@ export default function App() {
     if (unlocked) setStarted(true)
   }, [unlocked])
 
-  if (!settings || !lock) return null
+  // Windows 창은 투명해서, 설정이 오기 전 빈 화면이면 창이 아예 안 보인다
+  if (bootError) return <div className="boot">화면을 열지 못했습니다</div>
+  if (!settings || !lock) return <div className="boot">현자</div>
   const lang = settings.language ?? systemLanguage()
   return (
     <I18nProvider lang={lang}>
@@ -743,52 +746,64 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
     let cancelled = false
     const off = window.api.onOpenFiles((paths) => void addPathsRef.current(paths, true))
     void (async () => {
-      const saved = await window.api.getPlaylist()
-      if (cancelled) return
-      tabsRef.current = saved.tabs
-      setTabs(saved.tabs)
-      setActiveTabId(saved.activeId)
-      activeTabIdRef.current = saved.activeId
-      const active = saved.tabs.find((tab) => tab.id === saved.activeId) ?? saved.tabs[0]
-      const allPaths = [...new Set(saved.tabs.flatMap((tab) => tab.paths))]
-      if (active.paths.length && itemsRef.current.length === 0) {
-        const seen = await window.api.getSeen(active.paths)
+      try {
+        const saved = await window.api.getPlaylist()
         if (cancelled) return
-        const restoredItems = active.paths.map((path, i) => ({
-          id: String(nextId++),
-          path,
-          name: fileName(path),
-          seen: seen[i] ?? false
-        }))
-        itemsRef.current = restoredItems
-        setItems(restoredItems)
-      }
-      if (allPaths.length) {
-        const synced = await window.api.syncTagsForPaths(allPaths)
+        tabsRef.current = saved.tabs
+        setTabs(saved.tabs)
+        setActiveTabId(saved.activeId)
+        activeTabIdRef.current = saved.activeId
+        const active = saved.tabs.find((tab) => tab.id === saved.activeId) ?? saved.tabs[0]
+        const allPaths = [...new Set(saved.tabs.flatMap((tab) => tab.paths))]
+        if (active.paths.length && itemsRef.current.length === 0) {
+          const seen = await window.api.getSeen(active.paths)
+          if (cancelled) return
+          const restoredItems = active.paths.map((path, i) => ({
+            id: String(nextId++),
+            path,
+            name: fileName(path),
+            seen: seen[i] ?? false
+          }))
+          itemsRef.current = restoredItems
+          setItems(restoredItems)
+        }
+        if (allPaths.length) {
+          try {
+            const synced = await window.api.syncTagsForPaths(allPaths)
+            if (cancelled) return
+            catalogRef.current = synced.catalog
+            setCatalog(synced.catalog)
+            setTagsByPath((prev) => ({ ...prev, ...synced.tagsByPath }))
+          } catch (e) {
+            console.error('[tags]', e)
+          }
+        }
+        setRestored(true)
+        const pending = await window.api.takePendingFiles()
         if (cancelled) return
-        catalogRef.current = synced.catalog
-        setCatalog(synced.catalog)
-        setTagsByPath((prev) => ({ ...prev, ...synced.tagsByPath }))
-      }
-      setRestored(true)
-      const pending = await window.api.takePendingFiles()
-      if (cancelled) return
-      if (pending.length) void addPathsRef.current(pending, true)
-      const deck = await window.api.getDeckState()
-      if (cancelled) return
-      const resumeDeck = deck.active && !!settingsRef.current.deckVideo
-      const playing = saved.tabs.find((tab) => tab.id === saved.playingId)
-      // 보던 파일은 일시정지 상태로 열어 둔다. 다른 탭을 보고 있었으면 그 탭은 그대로 둔다
-      if (!resumeDeck && !pending.length && playing && playing.current >= 0 && indexRef.current === -1) {
-        if (playing.id === saved.activeId && itemsRef.current[playing.current])
-          void playIndexRef.current(playing.current, true, false)
-        else void playSavedRef.current(playing.id, playing.current)
-      }
-      // 밑장빼기 중에 종료했으면 밑장빼기 영상을 이어서 연다
-      if (resumeDeck) {
-        deckReturnRef.current = deck.returnIndex
-        deckReturnTabRef.current = deck.returnTabId ?? saved.activeId
-        void enterDeckRef.current(true, true)
+        if (pending.length) void addPathsRef.current(pending, true)
+        const deck = await window.api.getDeckState()
+        if (cancelled) return
+        const resumeDeck = deck.active && !!settingsRef.current.deckVideo
+        const playing = saved.tabs.find((tab) => tab.id === saved.playingId)
+        // 보던 파일은 일시정지 상태로 열어 둔다. 다른 탭을 보고 있었으면 그 탭은 그대로 둔다
+        if (!resumeDeck && !pending.length && playing && playing.current >= 0 && indexRef.current === -1) {
+          if (playing.id === saved.activeId && itemsRef.current[playing.current])
+            void playIndexRef.current(playing.current, true, false)
+          else void playSavedRef.current(playing.id, playing.current)
+        }
+        // 밑장빼기 중에 종료했으면 밑장빼기 영상을 이어서 연다
+        if (resumeDeck) {
+          deckReturnRef.current = deck.returnIndex
+          deckReturnTabRef.current = deck.returnTabId ?? saved.activeId
+          void enterDeckRef.current(true, true)
+        }
+      } catch (e) {
+        console.error('[restore]', e)
+        if (cancelled) return
+        setRestored(true)
+        const pending = await window.api.takePendingFiles().catch(() => [])
+        if (!cancelled && pending.length) void addPathsRef.current(pending, true)
       }
     })()
     return () => {

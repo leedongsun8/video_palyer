@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'node:fs'
+import { appendFileSync, existsSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { loadWindowState, trackWindowState } from './windowState'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
@@ -72,6 +72,7 @@ if (!app.requestSingleInstanceLock()) {
       pendingFiles.push(...files)
       return
     }
+    if (!mainWindow.isVisible()) mainWindow.show()
     if (mainWindow.isMinimized()) mainWindow.restore()
     mainWindow.focus()
     // 잠겨 있는 동안 온 파일은 풀린 뒤에 연다
@@ -79,21 +80,37 @@ if (!app.requestSingleInstanceLock()) {
     else if (files.length) mainWindow.webContents.send(IPC.onOpenFiles, files)
   })
 
+  const logStartup = (message: string): void => {
+    console.error(message)
+    try {
+      appendFileSync(join(app.getPath('userData'), 'startup.log'), `${new Date().toISOString()} ${message}\n`)
+    } catch {
+      /* 로그를 못 남겨도 창은 띄운다 */
+    }
+  }
+
   app.whenReady().then(() => {
-    nativeTheme.themeSource = 'dark'
-    Menu.setApplicationMenu(null)
-    initStore()
-    locked = isLockEnabled()
-    void runAutoBackup()
-    registerIpc()
-    const win = createWindow()
-    mainWindow = win
-    player = new MpvEngine(win, getSettings().gpuTranscode, (state) => {
-      if (!win.isDestroyed()) win.webContents.send(IPC.onPlayerState, state)
-    })
-    void player.start().catch((e: unknown) => console.error('[mpv]', e))
-    win.on('closed', () => player?.close())
-    initUpdater(mainWindow)
+    try {
+      nativeTheme.themeSource = 'dark'
+      Menu.setApplicationMenu(null)
+      initStore()
+      locked = isLockEnabled()
+      void runAutoBackup()
+      registerIpc()
+      const win = createWindow()
+      mainWindow = win
+      player = new MpvEngine(win, getSettings().gpuTranscode, (state) => {
+        if (!win.isDestroyed()) win.webContents.send(IPC.onPlayerState, state)
+      })
+      void player.start().catch((e: unknown) => console.error('[mpv]', e))
+      win.on('closed', () => player?.close())
+      initUpdater(mainWindow)
+    } catch (e) {
+      const message = e instanceof Error ? e.stack ?? e.message : String(e)
+      logStartup(`[startup] ${message}`)
+      dialog.showErrorBox('현자', `시작하지 못했습니다.\n${e instanceof Error ? e.message : String(e)}`)
+      app.quit()
+    }
   })
 
   app.on('window-all-closed', () => {
@@ -129,8 +146,31 @@ if (!app.requestSingleInstanceLock()) {
       }
     })
 
-    if (savedWindow?.maximized) win.maximize()
-    win.once('ready-to-show', () => win.show())
+    let revealed = false
+    const reveal = (): void => {
+      if (revealed || win.isDestroyed()) return
+      revealed = true
+      if (savedWindow?.maximized) win.maximize()
+      win.show()
+    }
+    // ready-to-show가 오지 않아도 창이 숨은 채로 남지 않게 한다
+    win.once('ready-to-show', reveal)
+    win.webContents.once('did-finish-load', () => {
+      setTimeout(reveal, 400)
+    })
+    win.webContents.on('did-fail-load', (_e, code, desc) => {
+      logStartup(`[load] ${code} ${desc}`)
+      reveal()
+    })
+    let rendererReloaded = false
+    win.webContents.on('render-process-gone', (_e, details) => {
+      logStartup(`[renderer] ${details.reason}`)
+      if (!rendererReloaded && !win.isDestroyed()) {
+        rendererReloaded = true
+        win.webContents.reload()
+      }
+      reveal()
+    })
     trackWindowState(win)
     win.on('minimize', lockNow)
     trackFullscreen(win)

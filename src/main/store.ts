@@ -5,6 +5,7 @@ import { EMPTY_CATALOG, allTagIds, normalizeCatalog } from '@shared/filters'
 import type { DeckState, FilterCatalog, ResumeEntry, SavedPlaylist, Settings, VideoTagMap } from '@shared/types'
 import { sanitizeBookmarks, type Bookmark } from '@shared/bookmarks'
 import { emptyPlaylist, normalizePlaylist } from '@shared/playlist'
+import { normalizeSettings } from '@shared/settings'
 
 const DEFAULT_SETTINGS: Settings = {
   volume: 1,
@@ -154,11 +155,11 @@ export function initStore(): void {
 }
 
 export function getSettings(): Settings {
-  return settings.get()
+  return normalizeSettings(settings.get(), DEFAULT_SETTINGS)
 }
 
 export function setSettings(patch: Partial<Settings>): Settings {
-  const next = { ...settings.get(), ...patch }
+  const next = normalizeSettings({ ...settings.get(), ...patch }, DEFAULT_SETTINGS)
   settings.set(next)
   return next
 }
