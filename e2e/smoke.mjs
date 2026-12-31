@@ -807,6 +807,7 @@ try {
   await page.locator('.stage-menu-actor').click()
   await page.waitForSelector('.actor-search-profile', { timeout: 25000 })
   const actorProfile = await page.locator('.actor-search-profile').innerText()
+  const released = await page.locator('.actor-search-work').innerText()
   check(
     '품번으로 배우 이름과 프로필을 보여 줌',
     actorProfile.includes('혼조 하나') &&
@@ -814,12 +815,38 @@ try {
       actorProfile.includes('Hana Honjo') &&
       actorProfile.includes('2000-10-15') &&
       actorProfile.includes('157 cm') &&
-      actorProfile.includes('B80 / W59 / H90'),
-    actorProfile
+      actorProfile.includes('B80 / W59 / H90') &&
+      released.includes('2025-06-13'),
+    { actorProfile, released }
   )
   await page.keyboard.press('Enter')
   await page.waitForSelector('.actor-search-dialog', { state: 'detached' })
   rmSync(coded, { force: true })
+
+  const pptFile = join(tmpdir(), 'PPT-130 smoke.mp4')
+  copyFileSync(FILES.mp4, pptFile)
+  appendFileSync(pptFile, 'actor-search-ppt')
+  await app.evaluate(({ BrowserWindow }, paths) => {
+    BrowserWindow.getAllWindows()[0].webContents.send('event:open-files', paths)
+  }, [pptFile])
+  await page.waitForFunction(() => document.querySelector('.titlebar-name')?.textContent === 'PPT-130 smoke.mp4', null, { timeout: 10000 })
+  const searchedStage = await page.locator('.stage').boundingBox()
+  await page.mouse.click(searchedStage.x + searchedStage.width / 2, searchedStage.y + searchedStage.height / 2, { button: 'right' })
+  await page.waitForSelector('.stage-menu-actor', { timeout: 2000 })
+  await page.locator('.stage-menu-actor').click()
+  await page.waitForSelector('.actor-search-profile', { timeout: 40000 })
+  const searchedProfile = await page.locator('.actor-search-profile').innerText()
+  const searchedReleased = await page.locator('.actor-search-work').innerText()
+  check(
+    'FANZA 주소가 없는 품번도 배우와 출시 일자를 보여 줌',
+    searchedProfile.includes('스즈모리 레무') &&
+      searchedProfile.includes('涼森れむ') &&
+      searchedReleased.includes('2022-10-28'),
+    { searchedProfile, searchedReleased }
+  )
+  await page.keyboard.press('Enter')
+  await page.waitForSelector('.actor-search-dialog', { state: 'detached' })
+  rmSync(pptFile, { force: true })
 
   await sleep(700)
   await app.close()

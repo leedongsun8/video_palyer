@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { catalogIds } from './actorSearch'
+import { catalogIds, sameProductCode } from './actorSearch'
 import {
   parseAvdbsActorList,
   parseAvdbsProfile,
   parseAvWikiActors,
   parseKonomitagActors,
+  parseKonomitagCode,
+  parseKonomitagReleased,
+  parseKonomitagWorkLinks,
   parseShukanoshiActors,
   pickAvdbsHit
 } from './actorParse'
@@ -21,6 +24,19 @@ describe('actor parsers', () => {
     const konomi =
       '<script type="application/ld+json">{"@type":"Movie","actor":[{"@type":"Person","name":"本城はな"}]}</script>'
     expect(parseKonomitagActors(konomi)).toEqual(['本城はな'])
+    const work = `
+      <script type="application/ld+json">{"@type":"Movie","datePublished":"2022-10-28","actor":[{"@type":"Person","name":"涼森れむ"}]}</script>
+      <tr><th>品番</th><td class="num px-3 py-2"><span class="flex">PPT-130<a href="/code/ppt">PPT</a></span></td></tr>
+      <tr><th>発売日</th><td>2022-10-28</td></tr>
+    `
+    expect(parseKonomitagCode(work)).toBe('PPT-130')
+    expect(parseKonomitagReleased(work)).toBe('2022-10-28')
+    expect(parseKonomitagActors(work)).toEqual(['涼森れむ'])
+    expect(sameProductCode('PPT-130', 'ppt130')).toBe(true)
+    expect(sameProductCode('PPT-130', 'PPT-131')).toBe(false)
+    expect(
+      parseKonomitagWorkLinks('<a href="/works/sokmil-401815">a</a><a href="/works/sokmil-401815">b</a><a href="/works/duga-1">c</a>')
+    ).toEqual(['/works/sokmil-401815', '/works/duga-1'])
     expect(
       parseAvWikiActors(
         '<a href="https://av-wiki.net/av-actress/honzyou-hana/" rel="tag">本城はな</a><a href="https://av-wiki.net/av-actress/honzyou-hana/" rel="tag">本城はな</a>'
