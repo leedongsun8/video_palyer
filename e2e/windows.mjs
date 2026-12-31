@@ -2,7 +2,7 @@
 // 사용법: node e2e/windows.mjs <Sage.exe 경로>
 import { _electron as electron } from 'playwright'
 import { execFile, execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -121,6 +121,14 @@ try {
   await page.waitForSelector('.video')
   await page.waitForFunction(() => window.__player && !window.__player.paused && window.__player.currentTime > 0.3, null, { timeout: 30000 })
   check('패키징된 앱에서 mpv 재생 시작', true, await page.evaluate(() => window.__player.src))
+  const stackLog = join(userData, 'startup.log')
+  let stacked = ''
+  for (let i = 0; i < 20; i++) {
+    stacked = existsSync(stackLog) ? readFileSync(stackLog, 'utf8') : ''
+    if (/\[stack\].*mpv=1/.test(stacked)) break
+    await sleep(250)
+  }
+  check('영상 창을 조작 화면 아래에 둠', /\[stack\].*mpv=1/.test(stacked), stacked.trim().split('\n').slice(-4))
   await winCall(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows()[0]
     w.unmaximize()

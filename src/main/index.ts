@@ -37,6 +37,7 @@ import { trashMedia } from './trash'
 import { applyUpdateChannel, checkForUpdates, initUpdater, installUpdate } from './updater'
 import { endWindowDrag, startWindowDrag } from './windowDrag'
 import { isFullscreen, setFullscreen, trackFullscreen } from './fullscreen'
+import { watchVideoStack } from './winVideoStack'
 
 // E2E 테스트가 실제 사용자 설정/이어보기 기록을 건드리지 않도록 분리
 if (process.env['VP_USER_DATA']) app.setPath('userData', process.env['VP_USER_DATA'])
@@ -182,6 +183,8 @@ if (!app.requestSingleInstanceLock()) {
       reveal()
     })
     trackWindowState(win)
+    // mpv 자식 창이 조작 화면 위로 오면 클릭은 되고 그림만 가려진다
+    watchVideoStack(win, logStartup)
     win.on('minimize', lockNow)
     trackFullscreen(win)
     win.on('enter-full-screen', () => {
