@@ -32,6 +32,7 @@ import { useVideoZoom } from './hooks/useVideoZoom'
 import { useMpvView } from './hooks/useMpvView'
 import { useTestPlayer } from './hooks/useTestPlayer'
 import { clamp, fileName, formatTime } from './lib/format'
+import { numpadSeekPercent } from './lib/numpadSeek'
 import { I18nProvider, systemLanguage, useT } from './lib/i18n'
 import { SHUFFLE_ORDER, drawBag, pickShuffle } from './lib/shuffle'
 
@@ -836,7 +837,15 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
       return
     const ctrl = e.ctrlKey || e.metaKey
     let handled = true
-    switch (e.key) {
+    const percent = !ctrl && !e.altKey && !e.shiftKey ? numpadSeekPercent(e.code) : null
+    if (percent !== null) {
+      const duration = player.duration
+      if (player.info && duration > 0) {
+        const to = (duration * percent) / 100
+        player.seek(to)
+        showOsd(t('seekPercent', { percent, time: formatTime(to) }))
+      }
+    } else switch (e.key) {
       case ' ':
       case 'k':
       case 'K':
