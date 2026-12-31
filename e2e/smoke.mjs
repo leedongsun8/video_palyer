@@ -819,7 +819,8 @@ try {
       actorProfile.includes('2000-10-15') &&
       actorProfile.includes('157 cm') &&
       actorProfile.includes('B80 / W59 / H90') &&
-      released.includes('2025-06-13'),
+      released.includes('2025-06-13') &&
+      released.includes('24'),
     { actorProfile, released }
   )
   await page.keyboard.press('Enter')
@@ -844,7 +845,8 @@ try {
     'FANZA 주소가 없는 품번도 배우와 출시 일자를 보여 줌',
     searchedProfile.includes('스즈모리 레무') &&
       searchedProfile.includes('涼森れむ') &&
-      searchedReleased.includes('2022-10-28'),
+      searchedReleased.includes('2022-10-28') &&
+      searchedReleased.includes('24'),
     { searchedProfile, searchedReleased }
   )
   await page.keyboard.press('Enter')

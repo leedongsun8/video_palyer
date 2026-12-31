@@ -37,3 +37,23 @@ export function catalogIds(code: string): string[] {
 export function isProductCode(code: string): boolean {
   return /^(?:FC2-PPV-\d{5,8}|[A-Z0-9]{2,10}-\d{2,5})$/.test(code)
 }
+
+function ymd(text: string): { y: number; m: number; d: number } | null {
+  const m = text.match(/(\d{4})-(\d{2})-(\d{2})/)
+  if (!m) return null
+  const y = Number(m[1])
+  const month = Number(m[2])
+  const d = Number(m[3])
+  if (month < 1 || month > 12 || d < 1 || d > 31) return null
+  return { y, m: month, d }
+}
+
+/** 출시일의 만 나이. 그날 생일이 지났으면 그 나이, 아직이면 한 살 적다 */
+export function ageOnDate(birth: string, on: string): number | null {
+  const born = ymd(birth)
+  const day = ymd(on)
+  if (!born || !day) return null
+  let age = day.y - born.y
+  if (day.m < born.m || (day.m === born.m && day.d < born.d)) age -= 1
+  return age >= 0 ? age : null
+}
