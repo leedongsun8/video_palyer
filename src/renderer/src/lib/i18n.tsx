@@ -494,9 +494,9 @@ const dictionaries: Record<Language, Dict> = { ko, en }
 export type TFunction = (key: TKey, params?: Record<string, string | number>) => string
 
 export function makeT(lang: Language): TFunction {
-  const dict = dictionaries[lang]
+  const dict = dictionaries[lang] ?? dictionaries.ko
   return (key, params) =>
-    dict[key].replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name] ?? ''))
+    (dict[key] ?? dictionaries.ko[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name] ?? ''))
 }
 
 export function systemLanguage(): Language {

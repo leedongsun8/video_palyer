@@ -54,8 +54,9 @@ function sortCards(items: CardItem[], sort: BookmarkSort, randomIds: readonly st
   const byName = (a: CardItem, b: CardItem): number => fileName(a.path).localeCompare(fileName(b.path), 'ko') || a.bookmark.time - b.bookmark.time
   if (sort === 'name') return [...items].sort(byName)
   if (sort === 'random') {
-    const rank = new Map(randomIds.map((id, i) => [id, i]))
-    return [...items].sort((a, b) => (rank.get(a.bookmark.id) ?? randomIds.length) - (rank.get(b.bookmark.id) ?? randomIds.length) || byName(a, b))
+    const ids = Array.isArray(randomIds) ? randomIds : []
+    const rank = new Map(ids.map((id, i) => [id, i]))
+    return [...items].sort((a, b) => (rank.get(a.bookmark.id) ?? ids.length) - (rank.get(b.bookmark.id) ?? ids.length) || byName(a, b))
   }
   return [...items].sort((a, b) => a.bookmark.time - b.bookmark.time || byName(a, b))
 }
