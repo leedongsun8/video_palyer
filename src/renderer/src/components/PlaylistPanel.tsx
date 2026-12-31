@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { RepeatMode, ShuffleMode } from '@shared/types'
+import { fileExt, fileStem } from '@shared/rename'
+import type { RenameResult, RepeatMode, ShuffleMode } from '@shared/types'
+import { formatFileSize } from '../lib/fileSize'
 import { formatTime } from '../lib/format'
 import { useT } from '../lib/i18n'
 import { playlistCenterScrollTop } from '../lib/playlistScroll'
@@ -48,6 +50,41 @@ function useDurations(paths: string[]): Record<string, number> {
   return durations
 }
 
+const sizeCache = new Map<string, number>()
+
+/** 재생목록에 보이는 파일의 용량 */
+function useFileSizes(paths: string[]): Record<string, number> {
+  const [sizes, setSizes] = useState<Record<string, number>>({})
+  const key = paths.join('\n')
+
+  useEffect(() => {
+    let alive = true
+    const list = key ? key.split('\n') : []
+    const known: Record<string, number> = {}
+    for (const path of list) {
+      const cached = sizeCache.get(path)
+      if (cached !== undefined) known[path] = cached
+    }
+    setSizes(known)
+    const missing = list.filter((path) => !sizeCache.has(path))
+    if (missing.length === 0) return
+    void window.api.fileSizes(missing).then((found) => {
+      for (const path of missing) sizeCache.set(path, found[path] ?? 0)
+      if (!alive) return
+      setSizes((prev) => {
+        const next = { ...prev }
+        for (const path of missing) next[path] = sizeCache.get(path) ?? 0
+        return next
+      })
+    })
+    return () => {
+      alive = false
+    }
+  }, [key])
+
+  return sizes
+}
+
 export interface PlaylistItem {
   id: string
   path: string
@@ -81,6 +118,7 @@ interface Props {
   onRemove: (index: number) => void
   onDelete: (index: number) => void
   onShowInFolder: (index: number) => void
+  onRenameFile: (index: number, stem: string) => Promise<RenameResult>
   onAdd: () => void
   onAddFolder: () => void
   onClear: () => void
@@ -94,7 +132,7 @@ interface Props {
   onSearch: (query: string) => void
 }
 
-const CONTEXT_MENU_HEIGHT = 280
+const CONTEXT_MENU_HEIGHT = 320
 
 export function PlaylistPanel({
   tabs,
@@ -114,6 +152,7 @@ export function PlaylistPanel({
   onRemove,
   onDelete,
   onShowInFolder,
+  onRenameFile,
   onAdd,
   onAddFolder,
   onClear,
@@ -134,7 +173,10 @@ export function PlaylistPanel({
   const [context, setContext] = useState<{ id: string; x: number; y: number } | null>(null)
   const [tabMenu, setTabMenu] = useState<{ id: string; x: number; y: number } | null>(null)
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
+  const [fileRename, setFileRename] = useState<{ id: string; stem: string } | null>(null)
   const renameRef = useRef<HTMLInputElement>(null)
+  const fileRenameRef = useRef<HTMLInputElement>(null)
+  const fileRenameBusy = useRef(false)
 
   useEffect(() => {
     if (renaming) renameRef.current?.select()
@@ -145,7 +187,26 @@ export function PlaylistPanel({
     onRenameTab(renaming.id, renaming.name)
     setRenaming(null)
   }
+  useEffect(() => {
+    if (fileRename) fileRenameRef.current?.select()
+  }, [fileRename])
+
+  const finishFileRename = async (): Promise<void> => {
+    if (!fileRename || fileRenameBusy.current) return
+    const index = items.findIndex((it) => it.id === fileRename.id)
+    const stem = fileRename.stem
+    if (index < 0) {
+      setFileRename(null)
+      return
+    }
+    fileRenameBusy.current = true
+    const result = await onRenameFile(index, stem)
+    fileRenameBusy.current = false
+    if (!result.ok && result.reason === 'invalid') return
+    setFileRename(null)
+  }
   const durations = useDurations(items.map((it) => it.path))
+  const sizes = useFileSizes(items.map((it) => it.path))
   const itemKey = items.map((it) => it.id).join('\n')
 
   const centerActive = (): void => {
@@ -308,7 +369,9 @@ export function PlaylistPanel({
               className={`playlist-item${i === currentIndex ? ' active' : ''}${
                 shuffle === 'unseen' && item.seen && i !== currentIndex ? ' seen' : ''
               }`}
-              onDoubleClick={() => onPlay(i)}
+              onDoubleClick={() => {
+                if (fileRename?.id !== item.id) onPlay(i)
+              }}
               onContextMenu={(e) => {
                 e.preventDefault()
                 setContext({ id: item.id, x: e.clientX, y: e.clientY })
@@ -324,7 +387,29 @@ export function PlaylistPanel({
                   i + 1
                 )}
               </span>
-              <span className="playlist-name">{item.name}</span>
+              {fileRename?.id === item.id ? (
+                <>
+                  <input
+                    ref={fileRenameRef}
+                    className="playlist-file-name"
+                    value={fileRename.stem}
+                    onChange={(e) => setFileRename({ ...fileRename, stem: e.target.value })}
+                    onClick={(e) => e.stopPropagation()}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                    onBlur={() => void finishFileRename()}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void finishFileRename()
+                      if (e.key === 'Escape') setFileRename(null)
+                    }}
+                  />
+                  {fileExt(item.name) && <span className="playlist-file-ext">{fileExt(item.name)}</span>}
+                </>
+              ) : (
+                <span className="playlist-name">{item.name}</span>
+              )}
+              {(sizes[item.path] ?? 0) > 0 && (
+                <span className="playlist-size">{formatFileSize(sizes[item.path])}</span>
+              )}
               {(durations[item.path] ?? 0) > 0 && (
                 <span className="playlist-duration">{formatTime(durations[item.path])}</span>
               )}
@@ -356,6 +441,14 @@ export function PlaylistPanel({
         >
           <MenuItem onClick={runContext(onPlay)}>{t('play')}</MenuItem>
           <MenuItem onClick={runContext(onShowInFolder)}>{t('showInFolder')}</MenuItem>
+          <MenuItem
+            onClick={runContext((index) => {
+              const item = items[index]
+              if (item) setFileRename({ id: item.id, stem: fileStem(item.name) })
+            })}
+          >
+            {t('renameFile')}
+          </MenuItem>
           <MenuItem onClick={runContext(onRemove)}>{t('remove')}</MenuItem>
           {onAddTag && <MenuItem onClick={runContext(onAddTag)}>{t('addTag')}</MenuItem>}
           <MenuDivider />

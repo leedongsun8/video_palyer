@@ -194,6 +194,32 @@ const dialogGroups = await page.evaluate(() =>
   ])
 )
 check('팝업에 등록된 필터/태그가 모두 나옴', dialogGroups.length === 2 && dialogGroups[0][1].length === 4, dialogGroups)
+const tagGrid = await page.evaluate(() => {
+  const groups = [...document.querySelectorAll('.tag-dialog-tags')]
+  return groups.map((group) => {
+    const cells = [...group.querySelectorAll('.tag-check')].map((cell) => {
+      const r = cell.getBoundingClientRect()
+      return { w: Math.round(r.width), top: Math.round(r.top), left: Math.round(r.left) }
+    })
+    const widths = new Set(cells.map((c) => c.w))
+    const rows = new Map()
+    for (const cell of cells) {
+      const row = rows.get(cell.top) ?? []
+      row.push(cell.left)
+      rows.set(cell.top, row)
+    }
+    return { widths: [...widths], tops: [...rows.keys()], count: cells.length }
+  })
+})
+check(
+  '태그 칸 너비가 같고 세로로 맞춰짐',
+  tagGrid.length > 0 && tagGrid.every((g) => g.count > 0 && g.widths.length === 1),
+  tagGrid
+)
+const cellBox = await page.locator('.tag-check', { hasText: '일본' }).boundingBox()
+await page.mouse.click(cellBox.x + cellBox.width - 6, cellBox.y + cellBox.height / 2)
+await sleep(200)
+check('태그 칸의 빈 곳을 눌러도 선택됨', await page.locator('.tag-check', { hasText: '일본' }).locator('input').isChecked(), null)
 await page.locator('.tag-dialog-group[data-filter="나이"] .tag-add-btn').click()
 await page.locator('.tag-dialog .tag-add-input').fill('중년')
 await page.keyboard.press('Enter')

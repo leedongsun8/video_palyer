@@ -34,6 +34,8 @@ export const IPC = {
   markSeen: 'seen:mark',
   clearSeen: 'seen:clear',
   trashMedia: 'fs:trash-media',
+  renameMedia: 'fs:rename-media',
+  fileSizes: 'fs:file-sizes',
   showInFolder: 'fs:show-in-folder',
   setFullscreen: 'window:set-fullscreen',
   isFullscreen: 'window:is-fullscreen',

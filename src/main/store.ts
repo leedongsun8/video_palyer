@@ -282,6 +282,41 @@ export function clearVideoTags(path: string): void {
   setVideoTags(path, [])
 }
 
+/** 이름을 바꾼 파일의 경로로 이어보기, 시청 기록, 지문 캐시를 옮긴다 */
+export function movePathRecords(from: string, to: string): void {
+  const oldKey = key(from)
+  const newKey = key(to)
+  if (oldKey === newKey) return
+
+  const resumeAll = { ...resume.get() }
+  if (resumeAll[oldKey]) {
+    resumeAll[newKey] = resumeAll[oldKey]
+    delete resumeAll[oldKey]
+    resume.set(resumeAll)
+  }
+
+  const seenAll = { ...seen.get() }
+  if (oldKey in seenAll) {
+    seenAll[newKey] = seenAll[oldKey]
+    delete seenAll[oldKey]
+    seen.set(seenAll)
+  }
+
+  const tagAll = { ...videoTags.get() }
+  if (oldKey in tagAll) {
+    tagAll[newKey] = tagAll[oldKey]
+    delete tagAll[oldKey]
+    videoTags.set(tagAll)
+  }
+
+  const fpAll = { ...fingerprints.get() }
+  if (fpAll[oldKey]) {
+    fpAll[newKey] = fpAll[oldKey]
+    delete fpAll[oldKey]
+    fingerprints.set(fpAll)
+  }
+}
+
 export function flushStoreSync(): void {
   for (const file of [settings, resume, seen, playlist, catalog, videoTags, tagsByFingerprint, fingerprints, bookmarks, deck, lock]) {
     try {

@@ -187,6 +187,10 @@ export interface DeckState {
 
 export type TrashResult = { ok: true; trashed: string[] } | { ok: false; message: string }
 
+export type RenameResult =
+  | { ok: true; path: string; name: string }
+  | { ok: false; reason: 'invalid' | 'exists' | 'missing' | 'failed'; message?: string }
+
 export type UpdateStatus =
   | { state: 'idle' }
   | { state: 'checking' }

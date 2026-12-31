@@ -33,6 +33,7 @@ import { addBookmark, getBookmarks, getBookmarksForPaths, removeBookmark, update
 import { exportBackup, importBackup, openBackupFolder, runAutoBackup } from './backup'
 import { isLockEnabled, MIN_PASSWORD_LENGTH, removePassword, savePassword, verifyPassword } from './lock'
 import { expandPaths } from './expandPaths'
+import { fileSizes, renameMedia } from './renameMedia'
 import { trashMedia } from './trash'
 import { applyUpdateChannel, checkForUpdates, initUpdater, installUpdate } from './updater'
 import { endWindowDrag, startWindowDrag } from './windowDrag'
@@ -293,6 +294,11 @@ if (!app.requestSingleInstanceLock()) {
       await player?.release(path)
       return trashMedia(path)
     })
+    ipcMain.handle(IPC.renameMedia, async (_e, path: string, stem: string) => {
+      await player?.release(path)
+      return renameMedia(path, stem)
+    })
+    ipcMain.handle(IPC.fileSizes, (_e, paths: string[]) => fileSizes(paths))
     ipcMain.handle(IPC.showInFolder, (_e, path: string) => shell.showItemInFolder(path))
     ipcMain.handle(IPC.setFullscreen, (_e, value: boolean) => setFullscreen(win(), value))
     ipcMain.handle(IPC.isFullscreen, () => isFullscreen(win()))
