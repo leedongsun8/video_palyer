@@ -306,6 +306,7 @@ export function Controls(props: Props) {
           <div className="menu-anchor">
             <button className="icon-btn" title={t('settings')} onClick={() => toggle('settings')}>
               <SettingsIcon />
+              {props.updateStatus.state === 'downloaded' && <span className="update-dot" />}
             </button>
             {menu === 'settings' && (
               <Menu title={t('settings')} onClose={close}>

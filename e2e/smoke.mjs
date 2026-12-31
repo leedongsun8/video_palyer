@@ -385,6 +385,87 @@ try {
   check('이어서 재생 켬 → 보던 곳부터', s.t >= 29 && !!s.toast, s)
   await click('.toast .text-btn.primary')
 
+  // 7b) 업데이트 안내: 설치 준비가 되면 잠깐 보이고, 설정 아이콘에 빨간 점이 남는다
+  const sendUpdate = (status) =>
+    app.evaluate(({ BrowserWindow }, next) => {
+      BrowserWindow.getAllWindows()[0].webContents.send('event:update-status', next)
+    }, status)
+  await sendUpdate({ state: 'downloading', percent: 40 })
+  await sleep(300)
+  check(
+    '다운로드 중에는 업데이트 안내와 빨간 점이 없음',
+    (await page.locator('.update-toast').count()) === 0 && (await page.locator('.update-dot').count()) === 0
+  )
+  await sendUpdate({ state: 'downloaded', version: '9.9.9' })
+  await page.waitForSelector('.update-toast')
+  const readyToast = await page.locator('.update-toast').innerText()
+  check(
+    '설치 준비가 되면 안내와 설정 아이콘 빨간 점',
+    readyToast.includes('9.9.9') && readyToast.includes('지금 재시작하여 설치') && (await page.locator('button[title="설정"] .update-dot').count()) === 1,
+    readyToast
+  )
+  await sleep(5400)
+  check(
+    '5초가 지나면 안내는 사라지고 빨간 점은 남음',
+    (await page.locator('.update-toast').count()) === 0 && (await page.locator('.update-dot').count()) === 1
+  )
+  await page.mouse.move(8, 8)
+  await sleep(2800)
+  const idleHidden = await page.evaluate(() => {
+    const appEl = document.querySelector('.app')
+    const dot = document.querySelector('.update-dot')
+    const controls = document.querySelector('.controls')
+    return {
+      idle: !!appEl?.classList.contains('idle'),
+      dot: !!dot,
+      controlsOpacity: controls ? getComputedStyle(controls).opacity : null
+    }
+  })
+  check('조작 줄이 숨으면 빨간 점도 함께 숨음', idleHidden.idle && idleHidden.dot && idleHidden.controlsOpacity === '0', idleHidden)
+  await page.mouse.move(200, 200)
+  await page.keyboard.press('f')
+  await sleep(1200)
+  const fsOn = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFullScreen())
+  await page.mouse.move(8, 8)
+  await sleep(2800)
+  const fsIdle = await page.evaluate(() => {
+    const appEl = document.querySelector('.app')
+    const controls = document.querySelector('.controls')
+    return {
+      fullscreen: !!appEl?.classList.contains('fullscreen'),
+      idle: !!appEl?.classList.contains('idle'),
+      dot: !!document.querySelector('.update-dot'),
+      controlsOpacity: controls ? getComputedStyle(controls).opacity : null
+    }
+  })
+  check(
+    '전체화면에서 조작 줄이 숨으면 빨간 점도 함께 숨음',
+    (await fsOn()) && fsIdle.fullscreen && fsIdle.idle && fsIdle.dot && fsIdle.controlsOpacity === '0',
+    fsIdle
+  )
+  await page.keyboard.press('f')
+  await sleep(800)
+  check('업데이트 확인 뒤 전체화면 종료', !(await fsOn()))
+  await click('button[title="설정"]')
+  check(
+    '설정 메뉴에서 설치할 수 있음',
+    (await page.locator('.menu-note', { hasText: '9.9.9' }).isVisible()) &&
+      (await page.locator('.menu-note .text-btn.primary', { hasText: '지금 재시작하여 설치' }).isVisible())
+  )
+  await click('button[title="설정"]')
+  await sendUpdate({ state: 'downloaded', version: '9.9.9' })
+  await sleep(300)
+  check('같은 버전을 다시 알려 줘도 안내는 다시 안 뜸', (await page.locator('.update-toast').count()) === 0 && (await page.locator('.update-dot').count()) === 1)
+  await sendUpdate({ state: 'available', version: '9.9.10' })
+  await sleep(200)
+  check('더 새 버전을 받는 동안에는 안내와 빨간 점이 사라짐', (await page.locator('.update-toast').count()) === 0 && (await page.locator('.update-dot').count()) === 0)
+  await sendUpdate({ state: 'downloaded', version: '9.9.10' })
+  await page.waitForSelector('.update-toast')
+  check('더 새 버전이 준비되면 안내를 다시 보여 줌', (await page.locator('.update-toast').innerText()).includes('9.9.10'))
+  await sendUpdate({ state: 'disabled' })
+  await sleep(200)
+  check('업데이트가 없으면 안내와 빨간 점이 없음', (await page.locator('.update-toast').count()) === 0 && (await page.locator('.update-dot').count()) === 0)
+
   // 8) 도움말 / 언어 / 전체화면
   await page.keyboard.press('F1')
   await sleep(400)

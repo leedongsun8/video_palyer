@@ -34,6 +34,7 @@ import { useTestPlayer } from './hooks/useTestPlayer'
 import { clamp, fileName, formatTime } from './lib/format'
 import { numpadSeekPercent } from './lib/numpadSeek'
 import { nameMatchesQuery } from './lib/nameQuery'
+import { nextUpdateToast, UPDATE_TOAST_MS } from './lib/updateToast'
 import { I18nProvider, systemLanguage, useT } from './lib/i18n'
 import { SHUFFLE_ORDER, drawBag, pickShuffle } from './lib/shuffle'
 
@@ -123,6 +124,8 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
   const [osd, setOsd] = useState<string | null>(null)
   const [resumeToast, setResumeToast] = useState<number | null>(null)
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>({ state: 'idle' })
+  const [updateToast, setUpdateToast] = useState<string | null>(null)
+  const announcedUpdate = useRef<string | null>(null)
   const [version, setVersion] = useState('')
   const [catalog, setCatalog] = useState<FilterCatalog>(EMPTY_CATALOG)
   const [tagTarget, setTagTarget] = useState<{ path: string; name: string } | null>(null)
@@ -131,6 +134,19 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
   const [stageMenu, setStageMenu] = useState<{ x: number; y: number } | null>(null)
   /** 영상 경로 → 태그 id */
   const [tagsByPath, setTagsByPath] = useState<Record<string, string[]>>({})
+
+  useEffect(() => {
+    const next = nextUpdateToast(announcedUpdate.current, updateStatus)
+    announcedUpdate.current = next.announced
+    if (updateStatus.state !== 'downloaded') setUpdateToast(null)
+    else if (next.show) setUpdateToast(next.show)
+  }, [updateStatus])
+
+  useEffect(() => {
+    if (!updateToast) return
+    const id = window.setTimeout(() => setUpdateToast(null), UPDATE_TOAST_MS)
+    return () => window.clearTimeout(id)
+  }, [updateToast])
 
   const osdTimer = useRef<number>(0)
   const showOsd = useCallback((text: string) => {
@@ -1395,20 +1411,12 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
               </div>
             )}
 
-            {(updateStatus.state === 'downloaded' || updateStatus.state === 'downloading' || updateStatus.state === 'available') && (
+            {updateToast && updateStatus.state === 'downloaded' && (
               <div className="toast update-toast" onClick={(e) => e.stopPropagation()}>
-                <span>
-                  {updateStatus.state === 'downloaded'
-                    ? t('updateReady', { version: updateStatus.version })
-                    : updateStatus.state === 'downloading'
-                      ? t('updateDownloading', { percent: Math.round(updateStatus.percent) })
-                      : t('updateAvailable', { version: updateStatus.version })}
-                </span>
-                {updateStatus.state === 'downloaded' && (
-                  <button className="text-btn primary" onClick={() => void window.api.installUpdate()}>
-                    {t('updateInstall')}
-                  </button>
-                )}
+                <span>{t('updateReady', { version: updateStatus.version })}</span>
+                <button className="text-btn primary" onClick={() => void window.api.installUpdate()}>
+                  {t('updateInstall')}
+                </button>
               </div>
             )}
 
