@@ -28,7 +28,7 @@ export function seekCtrl(
   return e.ctrlKey || e.metaKey || held.ctrl || isRightCtrlKey(e)
 }
 
-/** 건너뛴 뒤 가운데 아래에 보여 줄 문구. 예: ▶ 00:12  +5초 */
+/** 건너뛴 뒤 총 영상 길이 옆에 보여 줄 문구. 예: ▶ 00:12  +5초 */
 export function formatSeekOsd(dir: 1 | -1, time: string, step: string): string {
   return `${dir < 0 ? '◀' : '▶'} ${time}  ${step}`
 }
