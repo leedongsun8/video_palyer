@@ -170,7 +170,26 @@ try {
   await page.keyboard.press('ArrowRight')
   await sleep(400)
   s = await state()
+  const seekOsd = await page.evaluate(() => {
+    const osd = document.querySelector('.osd')
+    const controls = document.querySelector('.controls')
+    if (!osd || !controls) return null
+    const o = osd.getBoundingClientRect()
+    const c = controls.getBoundingClientRect()
+    const stage = document.querySelector('.stage')?.getBoundingClientRect()
+    return {
+      text: osd.textContent,
+      raised: osd.classList.contains('raised'),
+      aboveControls: o.bottom <= c.top + 4,
+      lowerHalf: !!stage && o.top > stage.top + stage.height / 2
+    }
+  })
   check('→ 5초 앞으로', s.t - before >= 4.5, { before, ...s })
+  check(
+    '건너뛰기 안내는 가운데 아래, 시간과 +5초',
+    !!seekOsd?.text?.includes('+5초') && /\d:\d\d/.test(seekOsd?.text ?? '') && seekOsd.raised && seekOsd.aboveControls && seekOsd.lowerHalf,
+    seekOsd
+  )
   await page.keyboard.press('Space')
   await sleep(200)
   await page.keyboard.press('Numpad5')
@@ -362,6 +381,40 @@ try {
     forward,
     back
   })
+  const frameOsd = (await state()).osd
+  check('1프레임 안내에 시간과 1프레임', !!frameOsd?.includes('1프레임') && /\d:\d\d/.test(frameOsd ?? ''), frameOsd)
+
+  // 한글 키보드: 오른쪽 Alt는 한/영, 오른쪽 Ctrl은 한자로 들어온다
+  const holdKey = (down, key, code) =>
+    page.evaluate(
+      ({ down, key, code }) => {
+        window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { key, code, bubbles: true }))
+      },
+      { down, key, code }
+    )
+  await setTime(10)
+  await sleep(300)
+  const beforeHangul = (await state()).t
+  await holdKey(true, 'HangulMode', 'AltRight')
+  await page.keyboard.press('ArrowRight')
+  await holdKey(false, 'HangulMode', 'AltRight')
+  await sleep(400)
+  s = await state()
+  const hangulFrames = Math.round((s.t - beforeHangul) * fps)
+  check('오른쪽 한/영+→ 1프레임, 일시정지', s.paused && hangulFrames === 1 && !!s.osd?.includes('1프레임'), {
+    beforeHangul,
+    t: s.t,
+    hangulFrames,
+    osd: s.osd
+  })
+  await setTime(5)
+  await sleep(300)
+  await holdKey(true, 'HanjaMode', 'ControlRight')
+  await page.keyboard.press('ArrowRight')
+  await holdKey(false, 'HanjaMode', 'ControlRight')
+  await sleep(400)
+  s = await state()
+  check('오른쪽 한자+→ 1분', s.t >= 59 && !!s.osd?.includes('1분'), { t: s.t, osd: s.osd })
 
   // 7-2) 이어서 재생 끄기/켜기
   const firstItem = page.locator('.playlist-item').first()
