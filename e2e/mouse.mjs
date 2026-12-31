@@ -111,20 +111,25 @@ await sleep(1200)
 let w = await win()
 check('Enter → 전체화면, 재생 유지', w.fullscreen && !(await paused()), w)
 
-// 3. 전체화면에서 끌기 → 전체화면 해제 + 원래 크기로 커서를 따라옴
+// 3. 전체화면에서 끌기 → 전체화면과 창 위치가 그대로
 c = { x: Math.round(w.screen.width / 2), y: Math.round(w.screen.height / 2) }
 let to = { x: c.x + 150, y: c.y + 80 }
+const fsBefore = w.bounds
 await drag(c, to)
 w = await win()
 check(
-  '전체화면에서 끌기 → 해제 후 원래 크기로 이동',
-  !w.fullscreen &&
-    near(w.bounds.width, NORMAL.width) &&
-    near(w.bounds.height, NORMAL.height) &&
-    near(w.bounds.x + w.bounds.width / 2, to.x, 30) &&
+  '전체화면에서 끌기 → 전체화면 유지, 창 이동 없음',
+  w.fullscreen &&
+    w.bounds.x === fsBefore.x &&
+    w.bounds.y === fsBefore.y &&
+    w.bounds.width === fsBefore.width &&
+    w.bounds.height === fsBefore.height &&
     !(await paused()),
-  w.bounds
+  { before: fsBefore, after: w.bounds, fullscreen: w.fullscreen }
 )
+await page.keyboard.press('Enter')
+await sleep(1200)
+check('Enter → 전체화면 종료', !(await win()).fullscreen)
 
 // 4. 보통 창 끌기 → 같은 거리만큼 이동, 크기 그대로, 재생 상태 그대로
 await setBounds(NORMAL)
@@ -192,16 +197,39 @@ await drag(c, { x: c.x - 200, y: w.screen.y })
 w = await win()
 check('위쪽 끝 → 최대화', w.maximized, w)
 
-// 10. 최대화 상태에서 끌기 → 원래 크기로 커서를 따라옴
+// 10. 최대화 상태에서 영상을 끌어도 창이 움직이지 않는다
 c = await stageCenter()
 to = { x: c.x - 100, y: c.y + 100 }
+const maxBefore = (await win()).bounds
 await drag(c, to)
 w = await win()
 check(
-  '최대화에서 끌기 → 원래 크기로 이동',
-  !w.maximized && near(w.bounds.width, NORMAL.width) && near(w.bounds.height, NORMAL.height),
-  w.bounds
+  '최대화에서 영상 끌기 → 최대화 유지, 창 이동 없음',
+  w.maximized &&
+    w.bounds.x === maxBefore.x &&
+    w.bounds.y === maxBefore.y &&
+    w.bounds.width === maxBefore.width &&
+    w.bounds.height === maxBefore.height,
+  { before: maxBefore, after: w.bounds, maximized: w.maximized }
 )
+const title = await page.evaluate(() => {
+  const r = document.querySelector('.titlebar').getBoundingClientRect()
+  return { x: r.x + 80, y: r.y + r.height / 2 }
+})
+w = await win()
+await drag(
+  { x: Math.round(w.bounds.x + title.x), y: Math.round(w.bounds.y + title.y) },
+  { x: Math.round(w.bounds.x + title.x + 140), y: Math.round(w.bounds.y + title.y + 80) }
+)
+w = await win()
+check('최대화에서 제목 줄 끌기 → 창 이동', !w.maximized, w)
+await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].unmaximize())
+await setBounds(NORMAL)
+await sleep(400)
+// 제목 줄 끌기 동안에는 화면이 마우스 이동을 받지 않아 조작 줄이 숨을 수 있다
+c = await stageCenter()
+xdo('mousemove', '--sync', c.x, c.y)
+await sleep(300)
 
 // 11. 버튼 위에서 끌면 창이 움직이지 않는다
 const btn = await page.evaluate(() => {
@@ -213,7 +241,7 @@ const btnPoint = { x: Math.round(w.bounds.x + btn.x), y: Math.round(w.bounds.y +
 const beforeBtn = w.bounds
 await drag(btnPoint, { x: btnPoint.x + 100, y: btnPoint.y - 100 })
 w = await win()
-check('조작 버튼에서 끌기 → 창 이동 안 함', w.bounds.x === beforeBtn.x && w.bounds.y === beforeBtn.y, w.bounds)
+check('조작 버튼에서 끌기 → 창 이동 안 함', w.bounds.x === beforeBtn.x && w.bounds.y === beforeBtn.y, { beforeBtn, after: w.bounds, btnPoint })
 
 // 12. 탐색 바를 끌면 탐색만 하고 창은 움직이지 않으며 일시정지되지도 않는다
 const bar = await page.evaluate(() => {
