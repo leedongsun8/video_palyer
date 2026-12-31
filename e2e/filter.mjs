@@ -183,10 +183,50 @@ await page.locator('.menu-item', { hasText: '태그 추가' }).click()
 await page.waitForSelector('.tag-dialog')
 const dlg = await page.evaluate(() => {
   const d = document.querySelector('.tag-dialog')
-  return { w: d.getBoundingClientRect().width, noScroll: d.scrollHeight <= d.clientHeight }
+  const r = d.getBoundingClientRect()
+  return {
+    w: r.width,
+    win: window.innerWidth,
+    left: r.left,
+    right: window.innerWidth - r.right,
+    noScroll: d.scrollHeight <= d.clientHeight
+  }
 })
-check('태그 팝업이 넓고 스크롤 없이 한 화면에 보임', dlg.w >= 800 && dlg.noScroll, dlg)
+check(
+  '태그 팝업이 창 가장자리까지 넓고 스크롤 없이 한 화면에 보임',
+  dlg.w >= dlg.win - 24 && dlg.left <= 12 && dlg.right <= 12 && dlg.noScroll,
+  dlg
+)
 await page.screenshot({ path: '/tmp/tagdialog.png' })
+const tagText = (name) =>
+  page.evaluate((label) => {
+    const span = [...document.querySelectorAll('.tag-check span')].find((el) => el.textContent === label)
+    if (!span) return null
+    const style = getComputedStyle(span)
+    const line = parseFloat(style.lineHeight) || span.getBoundingClientRect().height
+    return {
+      clipped: span.scrollWidth > span.clientWidth + 1 || span.scrollHeight > span.clientHeight + 1,
+      lines: span.clientHeight / line,
+      whiteSpace: style.whiteSpace,
+      overflowWrap: style.overflowWrap
+    }
+  }, name)
+const shortTag = await tagText('일본')
+check('짧은 태그 글이 가려지지 않음', shortTag && !shortTag.clipped && shortTag.lines < 1.6, shortTag)
+await page.locator('.tag-dialog-group[data-filter="나이"] .tag-add-btn').click()
+await page.locator('.tag-dialog .tag-add-input').fill('아주 긴 태그 이름 여러 단어로 이어짐')
+await page.keyboard.press('Enter')
+await sleep(200)
+await page.locator('.tag-dialog-group[data-filter="나이"] .tag-add-btn').click()
+await page.locator('.tag-dialog .tag-add-input').fill('공백없는긴태그ABCDEFGHIJKLMNOPQRSTUVWXYZ가나다라마')
+await page.keyboard.press('Enter')
+await sleep(200)
+const spacedTag = await tagText('아주 긴 태그 이름 여러 단어로 이어짐')
+const packedTag = await tagText('공백없는긴태그ABCDEFGHIJKLMNOPQRSTUVWXYZ가나다라마')
+check('띄어 쓴 긴 태그는 줄이 바뀌고 글이 가려지지 않음', spacedTag && !spacedTag.clipped && spacedTag.lines >= 1.8, spacedTag)
+check('공백 없는 긴 태그는 글자 단위로 줄이 바뀌고 글이 가려지지 않음', packedTag && !packedTag.clipped && packedTag.lines >= 1.8, packedTag)
+await page.locator('.tag-check', { hasText: '아주 긴 태그 이름 여러 단어로 이어짐' }).locator('input').uncheck()
+await page.locator('.tag-check', { hasText: '공백없는긴태그ABCDEFGHIJKLMNOPQRSTUVWXYZ가나다라마' }).locator('input').uncheck()
 const dialogGroups = await page.evaluate(() =>
   [...document.querySelectorAll('.tag-dialog-group')].map((g) => [
     g.querySelector('.tag-dialog-filter')?.textContent,
@@ -398,7 +438,7 @@ await launch()
 await page.waitForSelector('.playlist-item')
 await sleep(800)
 const rows2 = await page.evaluate(() => document.querySelectorAll('.filter-row .tag-chip').length)
-check('재시작 후 필터/태그 유지', rows2 === 21, rows2)
+check('재시작 후 필터/태그 유지', rows2 === 23, rows2)
 const szR = await size()
 check(
   '재시작 후 패널 크기 유지',

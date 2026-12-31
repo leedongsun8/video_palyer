@@ -1083,8 +1083,9 @@ button:disabled {
 }
 
 .modal.tag-dialog {
-  width: min(1100px, calc(100vw - 32px));
-  max-height: calc(100vh - 32px);
+  width: calc(100vw - 16px);
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
   padding: 20px 26px 22px;
 }
 
@@ -1129,20 +1130,26 @@ button:disabled {
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  /* 창을 넓혀도 칸이 줄지 않게, 한 칸에 태그 글이 더 들어가게 한다 */
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 6px;
 }
 
 .tag-check {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 7px;
   min-width: 0;
   min-height: 34px;
-  padding: 4px 8px;
+  padding: 6px 8px;
   border-radius: 6px;
   font-size: 14.5px;
   cursor: pointer;
+}
+
+.tag-check input {
+  flex: 0 0 auto;
+  margin-top: 3px;
 }
 
 .tag-check:hover {
@@ -1151,9 +1158,11 @@ button:disabled {
 
 .tag-check span {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  line-height: 1.35;
 }
 
 .tag-add-btn {

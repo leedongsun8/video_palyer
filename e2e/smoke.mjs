@@ -681,6 +681,54 @@ try {
   s = await waitFor((s) => s.title === '02 MKV AC3.mkv' && !s.paused && s.t > 0.3, 10000)
   check('영상이 끝나면 다음 영상 재생', s.title === '02 MKV AC3.mkv' && !s.paused, s)
 
+  await page.locator('.filter-slot .panel-header .text-btn').first().click()
+  await page.fill('input[placeholder^="New filter name"]', 'Length')
+  await page.keyboard.press('Enter')
+  const lengthRow = page.locator('.filter-row[data-filter="Length"]')
+  await lengthRow.waitFor()
+  await lengthRow.locator('.tag-add-input').fill('very long tag name with several words')
+  await page.keyboard.press('Enter')
+  await lengthRow.locator('.tag-add-input').fill('NoSpacesABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789')
+  await page.keyboard.press('Enter')
+  await page.locator('.filter-slot .panel-header .text-btn').first().click()
+  await sleep(200)
+  const tagStage = await page.locator('.stage').boundingBox()
+  await page.mouse.click(tagStage.x + tagStage.width / 2, tagStage.y + tagStage.height / 2, { button: 'right' })
+  await page.waitForSelector('.stage-menu-tag', { timeout: 2000 })
+  await page.locator('.stage-menu-tag').click()
+  await page.waitForSelector('.tag-dialog')
+  const tagDialog = await page.evaluate(() => {
+    const dialog = document.querySelector('.tag-dialog')
+    const box = dialog.getBoundingClientRect()
+    const measure = (label) => {
+      const span = [...document.querySelectorAll('.tag-check span')].find((el) => el.textContent === label)
+      if (!span) return null
+      const line = parseFloat(getComputedStyle(span).lineHeight) || span.getBoundingClientRect().height
+      return {
+        clipped: span.scrollWidth > span.clientWidth + 1 || span.scrollHeight > span.clientHeight + 1,
+        lines: span.clientHeight / line
+      }
+    }
+    return {
+      wide: box.width >= window.innerWidth - 24 && box.left <= 12,
+      spaced: measure('very long tag name with several words'),
+      packed: measure('NoSpacesABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789')
+    }
+  })
+  check(
+    '태그 선택 창이 넓고 긴 태그 글이 줄바꿈됨',
+    tagDialog.wide &&
+      tagDialog.spaced &&
+      !tagDialog.spaced.clipped &&
+      tagDialog.spaced.lines >= 1.8 &&
+      tagDialog.packed &&
+      !tagDialog.packed.clipped &&
+      tagDialog.packed.lines >= 1.8,
+    tagDialog
+  )
+  await page.keyboard.press('Enter')
+  await page.waitForSelector('.tag-dialog', { state: 'detached' })
+
   const actorStage = await page.locator('.stage').boundingBox()
   await page.mouse.click(actorStage.x + actorStage.width / 2, actorStage.y + actorStage.height / 2, { button: 'right' })
   await page.waitForSelector('.stage-menu-actor', { timeout: 2000 })
