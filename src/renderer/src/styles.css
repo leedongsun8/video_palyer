@@ -62,8 +62,8 @@ button:disabled {
   font-size: 18px;
 }
 
-.app.idle,
-.app.idle * {
+.app.idle:not(.maximized),
+.app.idle:not(.maximized) * {
   cursor: none !important;
 }
 
@@ -285,7 +285,7 @@ button:disabled {
 }
 
 .subtitle-overlay.raised {
-  bottom: 110px;
+  bottom: 210px;
 }
 
 .subtitle-text {
@@ -319,7 +319,7 @@ button:disabled {
 }
 
 .osd.raised {
-  bottom: 110px;
+  bottom: 210px;
 }
 
 .toast {
@@ -390,6 +390,7 @@ button:disabled {
   background: linear-gradient(to top, rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0.4) 60%, transparent);
   transition: opacity 0.25s;
   z-index: 10;
+  container-type: inline-size;
 }
 
 .app.idle .controls {
@@ -398,11 +399,43 @@ button:disabled {
 }
 
 .controls-row {
+  position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: center;
+  gap: 4px 8px;
   margin-top: 4px;
+  min-height: 46px;
+}
+
+.controls-transport {
+  justify-content: center;
+}
+
+.controls-tools {
+  flex: none;
+  width: 100%;
+  justify-content: flex-end;
+}
+
+/* 자리가 충분하면 재생 버튼을 줄 한가운데, 오른쪽 도구는 같은 줄 오른쪽 */
+@container (min-width: 1100px) {
+  .controls-row {
+    flex-wrap: nowrap;
+    min-height: 46px;
+  }
+
+  .controls-transport {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .controls-tools {
+    width: auto;
+    margin-left: auto;
+  }
 }
 
 .controls-group {
@@ -440,9 +473,20 @@ button:disabled {
   padding: 0 6px;
 }
 
-.play-btn svg {
+.controls .icon-btn {
+  min-width: 46px;
+  height: 46px;
+}
+
+.controls .icon-btn svg {
   width: 26px;
   height: 26px;
+}
+
+.play-btn svg,
+.controls .play-btn svg {
+  width: 31px;
+  height: 31px;
 }
 
 .btn-label {
@@ -500,7 +544,7 @@ button:disabled {
 /* 탐색 바 — 보이는 선은 얇아도 누르는 영역은 넓게 */
 .seekbar {
   position: relative;
-  height: 28px;
+  height: 48px;
   display: flex;
   align-items: center;
   cursor: pointer;
@@ -516,8 +560,8 @@ button:disabled {
 .seekbar-track {
   position: relative;
   width: 100%;
-  height: 6px;
-  border-radius: 3px;
+  height: 18px;
+  border-radius: 9px;
   background: rgba(255, 255, 255, 0.2);
   transition: height 0.12s;
   z-index: 1;
@@ -525,7 +569,7 @@ button:disabled {
 
 .seekbar:hover .seekbar-track,
 .seekbar.dragging .seekbar-track {
-  height: 10px;
+  height: 30px;
 }
 
 .seekbar-progress {
@@ -543,9 +587,9 @@ button:disabled {
 .seekbar-thumb {
   position: absolute;
   top: 50%;
-  width: 16px;
-  height: 16px;
-  margin: -8px 0 0 -8px;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25);
@@ -561,7 +605,7 @@ button:disabled {
 
 .seekbar-preview {
   position: absolute;
-  bottom: 28px;
+  bottom: 48px;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
@@ -597,7 +641,7 @@ button:disabled {
 
 .seekbar-tooltip {
   position: absolute;
-  bottom: 28px;
+  bottom: 48px;
   transform: translateX(-50%);
   padding: 3px 8px;
   border-radius: 6px;
@@ -615,9 +659,9 @@ button:disabled {
 
 .menu {
   position: absolute;
-  bottom: 46px;
+  bottom: 54px;
   min-width: 260px;
-  max-width: 420px;
+  max-width: 480px;
   max-height: 60vh;
   overflow-y: auto;
   padding: 6px;
@@ -697,6 +741,15 @@ button:disabled {
   gap: 16px;
   padding: 6px 10px;
   white-space: nowrap;
+}
+
+.seek-step-row input {
+  width: 56px;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #0e0f12;
+  color: var(--text);
 }
 
 .menu-note {
@@ -1110,9 +1163,10 @@ button:disabled {
 
 .seekbar-bookmark {
   position: absolute;
-  top: -3px;
+  top: 50%;
   width: 3px;
-  height: 12px;
+  height: 28px;
+  margin-top: -14px;
   margin-left: -1.5px;
   border-radius: 1px;
   background: #ffd166;

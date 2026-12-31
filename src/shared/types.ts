@@ -122,6 +122,14 @@ export function effectiveUpdateChannel(setting: UpdateChannel | null, version: s
 
 export type BookmarkSort = 'name' | 'time' | 'random'
 
+export type SeekUnit = 'seconds' | 'frames'
+
+/** 화살표 한 번에 건너뛸 양 */
+export interface SeekStep {
+  amount: number
+  unit: SeekUnit
+}
+
 export interface Settings {
   volume: number
   muted: boolean
@@ -156,6 +164,14 @@ export interface Settings {
   deckVideo: string | null
   /** 밑장빼기 추가 지정 키 (KeyboardEvent.code). 기본 키(ESC 연타, 좌+우 클릭)는 항상 동작 */
   deckKey: string | null
+  /** ←/→ */
+  seekArrow: SeekStep
+  /** Shift+←/→ */
+  seekShift: SeekStep
+  /** Ctrl+←/→ */
+  seekCtrl: SeekStep
+  /** Alt+←/→ */
+  seekAlt: SeekStep
 }
 
 /** 밑장빼기 모드 상태. 종료 후 다시 켜도 이어서 재생한다 */

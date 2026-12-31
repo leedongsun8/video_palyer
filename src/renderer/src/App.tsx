@@ -849,17 +849,30 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
     setEdgePanel(null)
   }, [quietChrome])
 
-  /** 일시정지하고 한 프레임 앞/뒤로. 프레임 속도를 모르면 30fps로 본다 */
-  const stepFrame = (dir: 1 | -1): void => {
+  /** 일시정지하고 프레임 단위로 앞/뒤로. 프레임 속도를 모르면 30fps로 본다 */
+  const stepFrames = (dir: 1 | -1, frames: number): void => {
     const info = player.info
     if (!info?.videoCodec) return
     if (!player.paused) player.togglePlay()
     const fps = info.fps ?? 30
     // mpv는 지정한 시각 이후의 첫 프레임에 멈추므로 경계보다 조금 앞을 가리킨다
-    const frame = Math.round(player.getTime() * fps) + dir
+    const frame = Math.round(player.getTime() * fps) + dir * frames
     const to = Math.max(0, frame / fps)
     player.seek(Math.max(0, to - 0.25 / fps))
-    showOsd(formatSeekOsd(dir, formatTime(to), t('seekStepFrame')))
+    const sign = dir < 0 ? '-' : '+'
+    const step = frames === 1 ? t('seekStepFrame') : t('seekStepFrames', { sign, frames })
+    showOsd(formatSeekOsd(dir, formatTime(to), step))
+  }
+
+  const seekByStep = (dir: 1 | -1, step: { amount: number; unit: 'seconds' | 'frames' }): void => {
+    if (step.unit === 'frames') {
+      stepFrames(dir, step.amount)
+      return
+    }
+    const to = Math.max(0, player.getTime() + dir * step.amount)
+    player.seek(to)
+    const sign = dir < 0 ? '-' : '+'
+    showOsd(formatSeekOsd(dir, formatTime(to), t('seekStepSec', { sign, seconds: step.amount })))
   }
 
   // ---------- 키보드 ----------
@@ -905,17 +918,10 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
       case 'ArrowLeft':
       case 'ArrowRight': {
         const dir = e.key === 'ArrowRight' ? 1 : -1
-        if (alt) {
-          stepFrame(dir)
-          break
-        }
-        // Ctrl: 1분, Shift: 30초, 그냥: 5초. 오른쪽 한/영은 Alt, 한자는 Ctrl로 본다
-        const step = ctrl ? 60 : e.shiftKey ? 30 : 5
-        const to = Math.max(0, player.getTime() + dir * step)
-        player.seek(to)
-        const sign = dir < 0 ? '-' : '+'
-        const stepLabel = ctrl ? t('seekStepMin', { sign }) : t('seekStepSec', { sign, seconds: step })
-        showOsd(formatSeekOsd(dir, formatTime(to), stepLabel))
+        // 오른쪽 한/영은 Alt, 한자는 Ctrl로 본다. 양은 설정에서 초 또는 프레임
+        const saved = settingsRef.current
+        const step = alt ? saved.seekAlt : ctrl ? saved.seekCtrl : e.shiftKey ? saved.seekShift : saved.seekArrow
+        seekByStep(dir, step)
         break
       }
       case 'ArrowUp':
@@ -1338,7 +1344,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
 
   return (
     <div
-      className={`app${showControls ? '' : ' idle'}${fullscreen ? ' fullscreen' : ''}`}
+      className={`app${showControls ? '' : ' idle'}${fullscreen ? ' fullscreen' : ''}${maximized ? ' maximized' : ''}`}
       style={
         {
           '--filter-w': `${settings.filterWidth}px`,
