@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react'
 import { isSubtitlePath } from '@shared/formats'
 import { MIN_STAGE_HEIGHT, MIN_STAGE_WIDTH, clampPanelSize, type PanelKey } from '@shared/panelSize'
-import { EMPTY_CATALOG, groupTags, matchesFilters } from '@shared/filters'
+import { EMPTY_CATALOG, catalogIsFiltering, groupTags, matchesCatalog, pruneTagIds } from '@shared/filters'
 import type { FilterCatalog, LockStatus, RepeatMode, Settings, ShuffleMode, UpdateStatus } from '@shared/types'
 import { BookmarksPanel } from './components/BookmarksPanel'
 import { Controls, SPEEDS } from './components/Controls'
@@ -189,7 +189,16 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
   const saveCatalog = useCallback((next: FilterCatalog) => {
     catalogRef.current = next
     setCatalog(next)
-    void window.api.setFilterCatalog(next)
+    void window.api.setFilterCatalog(next).then((saved) => {
+      catalogRef.current = saved
+      setCatalog(saved)
+      setTagsByPath((prev) => {
+        const pruned: Record<string, string[]> = {}
+        for (const [path, ids] of Object.entries(prev)) pruned[path] = pruneTagIds(saved, ids)
+        tagsByPathRef.current = pruned
+        return pruned
+      })
+    })
   }, [])
 
   const syncTags = useCallback(async (paths: string[]) => {
@@ -239,15 +248,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
 
   const itemMatchesFilter = useCallback((path: string) => {
     const cat = catalogRef.current
-    return (
-      matchesFilters(
-        tagsByPathRef.current[path] ?? [],
-        cat.filters,
-        cat.activeTagIds,
-        cat.matchMode,
-        cat.untaggedOnly
-      ) && nameMatchesQuery(fileName(path), nameQueryRef.current)
-    )
+    return matchesCatalog(tagsByPathRef.current[path] ?? [], cat) && nameMatchesQuery(fileName(path), nameQueryRef.current)
   }, [])
 
   const player = usePlayer({
@@ -536,15 +537,9 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
     .map((_, i) => i)
     .filter(
       (i) =>
-        matchesFilters(
-          tagsByPath[items[i].path] ?? [],
-          catalog.filters,
-          catalog.activeTagIds,
-          catalog.matchMode,
-          catalog.untaggedOnly
-        ) && nameMatchesQuery(items[i].name, nameQuery)
+        matchesCatalog(tagsByPath[items[i].path] ?? [], catalog) && nameMatchesQuery(items[i].name, nameQuery)
     )
-  const filtering = catalog.untaggedOnly || catalog.activeTagIds.length > 0 || nameQuery.trim() !== ''
+  const filtering = catalogIsFiltering(catalog) || nameQuery.trim() !== ''
   const visibleItems = visibleIndexes.map((i) => items[i])
   const visibleCurrent = playingTabId === activeTabId ? visibleIndexes.indexOf(currentIndex) : -1
   const playingTab = tabs.find((tab) => tab.id === playingTabId)

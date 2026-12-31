@@ -94,14 +94,22 @@ export interface FilterDef {
   tags: TagDef[]
 }
 
-export interface FilterCatalog {
-  version: 2
+/** 태그 탭 하나. 탭마다 필터·태그·켜 둔 필터가 따로 있다 */
+export interface FilterTab {
+  id: string
+  name: string
   filters: FilterDef[]
-  /** 필터 패널에서 켜 둔 태그 */
+  /** 이 탭에서 켜 둔 태그 */
   activeTagIds: string[]
   matchMode: FilterMatchMode
-  /** 켜면 태그가 하나도 없는 영상만 본다 */
+  /** 켜면 이 탭의 태그가 하나도 없는 영상만 본다 */
   untaggedOnly: boolean
+}
+
+export interface FilterCatalog {
+  version: 3
+  tabs: FilterTab[]
+  activeTabId: string
 }
 
 /** 영상 경로(키) → 붙인 태그 id */

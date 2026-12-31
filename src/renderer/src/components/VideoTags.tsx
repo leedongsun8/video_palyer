@@ -21,7 +21,7 @@ export function VideoTags({ mediaKey, groups, peek = 0 }: Props) {
     <div className="video-tags">
       {groups.map((g) => (
         <div key={g.filter.id} className="video-tags-row">
-          <span className="video-tags-filter">{g.filter.name}</span>
+          <span className="video-tags-filter">{g.tabName ? `${g.tabName} · ${g.filter.name}` : g.filter.name}</span>
           {g.tags.map((tag) => (
             <span key={tag.id} className="tag-chip on">
               {tag.name}
