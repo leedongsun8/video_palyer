@@ -34,7 +34,7 @@ export interface StagePointerOptions {
  * - 한 번 클릭: onClick (재생 상태는 그대로)
  * - 빠르게 두 번 클릭: onDoubleClick
  * - 휠 버튼 클릭: onMiddleClick
- * - 누르고 끌기: 확대 중이면 화면 이동(onPan), 아니면 창 이동
+ * - 누르고 끌기: 확대 중이면 화면 이동(onPan), 아니면 창 이동. 최대화·전체화면에서는 창이 움직이지 않는다
  */
 export function useStagePointer(options: StagePointerOptions) {
   const press = useRef<Press | null>(null)

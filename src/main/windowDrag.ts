@@ -1,5 +1,5 @@
 import { BrowserWindow, screen } from 'electron'
-import { isFullscreen, setFullscreen } from './fullscreen'
+import { isFullscreen } from './fullscreen'
 import { grabOffset, snapTarget, type Point, type Rect } from './windowSnap'
 
 interface Size {
@@ -16,8 +16,6 @@ interface Session {
 let session: Session | null = null
 /** 좌우 반 화면으로 붙인 창. 다시 끌면 붙이기 전 크기로 돌아간다 */
 let snapped: { win: BrowserWindow; rect: Rect; restore: Size } | null = null
-/** 전체화면 해제를 기다리는 동안 드래그가 끝났는지 알아보기 위한 번호 */
-let generation = 0
 
 function nearlySame(a: Rect, b: Rect): boolean {
   return (
@@ -26,21 +24,6 @@ function nearlySame(a: Rect, b: Rect): boolean {
     Math.abs(a.width - b.width) <= 2 &&
     Math.abs(a.height - b.height) <= 2
   )
-}
-
-/** 운영체제에 따라 leave-full-screen이 setFullScreen(false) 안에서 바로 오기도 하므로 먼저 듣고 나서 해제한다 */
-function leaveFullScreen(win: BrowserWindow): Promise<void> {
-  return new Promise((resolve) => {
-    const done = (): void => {
-      clearTimeout(timer)
-      win.off('leave-full-screen', done)
-      resolve()
-    }
-    const timer = setTimeout(done, 1000)
-    win.once('leave-full-screen', done)
-    setFullscreen(win, false)
-    if (!isFullscreen(win)) done()
-  })
 }
 
 /**
@@ -64,27 +47,18 @@ function stopSession(): Session | null {
 /**
  * 창 끌기를 시작한다. grab은 마우스를 처음 누른 화면 좌표.
  * 이후 커서 위치를 직접 따라가므로 renderer는 시작과 끝만 알려주면 된다.
- * 전체화면·최대화·반 화면 상태였다면 원래 크기로 돌아가며 커서를 따라온다.
+ * 전체화면과 최대화에서는 영상 끌기로 창을 움직이지 않는다. 반 화면은 원래 크기로 돌아가며 따라온다.
  */
 export async function startWindowDrag(win: BrowserWindow, grab: Point): Promise<void> {
+  if (isFullscreen(win) || win.isMaximized()) return
   stopSession()
-  const id = ++generation
   // 끌기로 판정될 때는 이미 커서가 몇 px 움직였으므로, 처음 누른 지점을 기준으로 잡는다
   const cursor = grab
   const from = win.getBounds()
   let size: Size
   let offset: Point
 
-  if (isFullscreen(win) || win.isMaximized()) {
-    if (isFullscreen(win)) {
-      await leaveFullScreen(win)
-      if (id !== generation || win.isDestroyed()) return
-    }
-    const normal = win.getNormalBounds()
-    if (win.isMaximized()) win.unmaximize()
-    size = sizeOnly(normal)
-    offset = grabOffset(cursor, from, size)
-  } else if (snapped?.win === win && nearlySame(from, snapped.rect)) {
+  if (snapped?.win === win && nearlySame(from, snapped.rect)) {
     size = snapped.restore
     offset = grabOffset(cursor, from, size)
   } else {
@@ -120,7 +94,6 @@ export async function startWindowDrag(win: BrowserWindow, grab: Point): Promise<
 
 /** 창 끌기를 끝낸다. 놓은 곳이 화면 가장자리면 최대화하거나 반 화면으로 붙인다. */
 export function endWindowDrag(win: BrowserWindow): void {
-  generation++
   const s = stopSession()
   if (!s || s.win !== win || win.isDestroyed()) return
 
