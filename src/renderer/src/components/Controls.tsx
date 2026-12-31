@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   effectiveUpdateChannel,
   type Language,
@@ -127,10 +127,23 @@ export function Controls(props: Props) {
   const hasVideo = !!info?.videoCodec
   const channel = effectiveUpdateChannel(settings.updateChannel, props.version)
   const preview = useSeekPreview(info?.path ?? null, player.duration, hasVideo)
+  const barRef = useRef<HTMLDivElement>(null)
+  const [wide, setWide] = useState(false)
+
+  useEffect(() => {
+    const el = barRef.current
+    if (!el) return
+    const sync = (): void => setWide(el.clientWidth >= 1100)
+    const ro = new ResizeObserver(sync)
+    ro.observe(el)
+    sync()
+    return () => ro.disconnect()
+  }, [])
 
   return (
     <div
-      className="controls"
+      ref={barRef}
+      className={`controls${wide ? ' wide' : ''}`}
       onClick={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
     >

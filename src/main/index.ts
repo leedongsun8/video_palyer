@@ -97,6 +97,7 @@ if (!app.requestSingleInstanceLock()) {
       locked = isLockEnabled()
       void runAutoBackup()
       registerIpc()
+      logStartup(`[gpu] ${JSON.stringify(app.getGPUFeatureStatus())}`)
       const win = createWindow()
       mainWindow = win
       player = new MpvEngine(win, getSettings().gpuTranscode, (state) => {
@@ -130,6 +131,8 @@ if (!app.requestSingleInstanceLock()) {
       minWidth: 480,
       minHeight: 320,
       show: false,
+      // 숨긴 채로 만든 창도 첫 화면을 그려 둔다
+      paintWhenInitiallyHidden: true,
       // mpv가 창 뒤에 그린 영상이 보이도록 Windows에서는 창을 투명하게 만든다
       ...(embedded
         ? { transparent: true, backgroundColor: '#00000000', resizable: true, hasShadow: false }
@@ -152,6 +155,13 @@ if (!app.requestSingleInstanceLock()) {
       revealed = true
       if (savedWindow?.maximized) win.maximize()
       win.show()
+      if (!embedded) return
+      // Windows 투명 창은 입력은 되는데 그린 화면만 안 붙는 경우가 있어, 크기를 1px 바꿨다가 되돌린다
+      win.webContents.invalidate()
+      if (win.isMaximized() || win.isMinimized()) return
+      const bounds = win.getBounds()
+      win.setBounds({ ...bounds, width: bounds.width + 1 })
+      win.setBounds(bounds)
     }
     // ready-to-show가 오지 않아도 창이 숨은 채로 남지 않게 한다
     win.once('ready-to-show', reveal)
