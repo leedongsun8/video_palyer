@@ -1239,7 +1239,12 @@ button:disabled {
   color: var(--text-dim);
 }
 
-/* 전체화면: 화면 끝에 마우스를 대면 창이 영상 위로 떠서 나온다 */
+/* 전체화면: 가장자리를 클릭하면 창이 영상 위 팝업으로 나온다. 크기 조절은 하지 않는다 */
+.app.fullscreen .panel-resizer {
+  display: none;
+  pointer-events: none;
+}
+
 .app.fullscreen .filter-slot,
 .app.fullscreen .playlist-slot,
 .app.fullscreen .bookmarks-slot {

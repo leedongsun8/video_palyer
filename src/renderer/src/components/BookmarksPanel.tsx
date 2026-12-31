@@ -32,6 +32,7 @@ interface Props {
   /** 값이 바뀌면 모아보기를 다시 읽는다 */
   reload?: number
   resizer?: ReactNode
+  onMouseLeave?: () => void
 }
 
 const fileName = (p: string): string => p.split(/[\\/]/).pop() ?? p
@@ -89,7 +90,7 @@ function BookmarkCard({
 
 /** 아래 책갈피 영역. 썸네일만 보여 주고, 파일명과 시간은 마우스를 올리면 나온다 */
 export function BookmarksPanel(props: Props) {
-  const { open, onToggleOpen, path, bookmarks, scope, onScope, sort, randomIds, cardWidth, onSort, onCardWidth, paths, onJump, onJumpOther, onRemove, onRemoveOther, reload, resizer } = props
+  const { open, onToggleOpen, path, bookmarks, scope, onScope, sort, randomIds, cardWidth, onSort, onCardWidth, paths, onJump, onJumpOther, onRemove, onRemoveOther, reload, resizer, onMouseLeave } = props
   const t = useT()
   const [all, setAll] = useState<Record<string, Bookmark[]>>({})
   const pathsKey = paths.join('\n')
@@ -144,6 +145,7 @@ export function BookmarksPanel(props: Props) {
       ref={slotRef}
       className={`bookmarks-slot${open ? '' : ' collapsed'}`}
       style={{ ['--bookmark-card-w' as string]: `${width}px` }}
+      onMouseLeave={onMouseLeave}
     >
       {open ? (
         <>
