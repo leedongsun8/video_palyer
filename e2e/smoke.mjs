@@ -749,15 +749,18 @@ try {
         lines: span.clientHeight / line
       }
     }
+    const expected = (window.innerWidth - 16) * 0.8
     return {
-      wide: box.width >= window.innerWidth - 24 && box.left <= 12,
+      sized: Math.abs(box.width - expected) <= 2 && Math.abs(box.left - (window.innerWidth - box.width) / 2) <= 2,
+      width: Math.round(box.width),
+      expected: Math.round(expected),
       spaced: measure('very long tag name with several words'),
       packed: measure('NoSpacesABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789')
     }
   })
   check(
-    '태그 선택 창이 넓고 긴 태그 글이 줄바꿈됨',
-    tagDialog.wide &&
+    '태그 선택 창이 이전 너비의 80%이고 긴 태그 글이 줄바꿈됨',
+    tagDialog.sized &&
       tagDialog.spaced &&
       !tagDialog.spaced.clipped &&
       tagDialog.spaced.lines >= 1.8 &&

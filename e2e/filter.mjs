@@ -193,8 +193,10 @@ const dlg = await page.evaluate(() => {
   }
 })
 check(
-  '태그 팝업이 창 가장자리까지 넓고 스크롤 없이 한 화면에 보임',
-  dlg.w >= dlg.win - 24 && dlg.left <= 12 && dlg.right <= 12 && dlg.noScroll,
+  '태그 팝업이 이전 너비의 80%이고 가운데에 있음',
+  Math.abs(dlg.w - (dlg.win - 16) * 0.8) <= 2 &&
+    Math.abs(dlg.left - dlg.right) <= 2 &&
+    dlg.noScroll,
   dlg
 )
 await page.screenshot({ path: '/tmp/tagdialog.png' })
