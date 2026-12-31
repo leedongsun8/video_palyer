@@ -76,6 +76,7 @@ interface Props {
   onToggleOpen?: () => void
   onAddTag?: (index: number) => void
   resizer?: ReactNode
+  onMouseLeave?: () => void
   onPlay: (index: number) => void
   onRemove: (index: number) => void
   onDelete: (index: number) => void
@@ -108,6 +109,7 @@ export function PlaylistPanel({
   onToggleOpen,
   onAddTag,
   resizer,
+  onMouseLeave,
   onPlay,
   onRemove,
   onDelete,
@@ -203,7 +205,7 @@ export function PlaylistPanel({
 
   if (!open) {
     return (
-      <aside className="side-slot playlist-slot collapsed">
+      <aside className="side-slot playlist-slot collapsed" onMouseLeave={onMouseLeave}>
         <button className="slot-reopen vertical" onClick={onToggleOpen} title={t('panelToggleHint')}>
           <span>{t('playlist')}</span>
         </button>
@@ -212,7 +214,7 @@ export function PlaylistPanel({
   }
 
   return (
-    <aside className="side-slot playlist-slot playlist">
+    <aside className="side-slot playlist-slot playlist" onMouseLeave={onMouseLeave}>
       <header className="playlist-header" onDoubleClick={(e) => !(e.target as Element).closest('button, input') && onToggleOpen?.()} title={t('panelToggleHint')}>
         <span className="playlist-title">
           {t('playlist')} <span className="playlist-count">{items.length}</span>

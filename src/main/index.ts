@@ -134,8 +134,15 @@ if (!app.requestSingleInstanceLock()) {
     trackWindowState(win)
     win.on('minimize', lockNow)
     trackFullscreen(win)
-    win.on('enter-full-screen', () => win.webContents.send(IPC.onFullscreenChange, true))
-    win.on('leave-full-screen', () => win.webContents.send(IPC.onFullscreenChange, false))
+    win.on('enter-full-screen', () => {
+      // 전체화면에서는 창 가장자리로 크기를 바꾸지 않는다
+      win.setResizable(false)
+      win.webContents.send(IPC.onFullscreenChange, true)
+    })
+    win.on('leave-full-screen', () => {
+      win.setResizable(true)
+      win.webContents.send(IPC.onFullscreenChange, false)
+    })
     win.on('maximize', () => win.webContents.send(IPC.onMaximizedChange, true))
     win.on('unmaximize', () => win.webContents.send(IPC.onMaximizedChange, false))
     // 화면을 새로 고치면 이전 재생을 멈춘다

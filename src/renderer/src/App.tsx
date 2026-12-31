@@ -33,6 +33,7 @@ import { useMpvView } from './hooks/useMpvView'
 import { useTestPlayer } from './hooks/useTestPlayer'
 import { clamp, fileName, formatTime } from './lib/format'
 import { numpadSeekPercent } from './lib/numpadSeek'
+import { fullscreenEdgePanel } from './lib/fullscreenEdge'
 import { formatSeekOsd, noteRightSeekMod, seekAlt, seekCtrl, type RightSeekMods } from './lib/seekModifiers'
 import { nameMatchesQuery } from './lib/nameQuery'
 import { nextUpdateToast, UPDATE_TOAST_MS } from './lib/updateToast'
@@ -1310,23 +1311,26 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
           '--bookmarks-h': `${settings.bookmarksHeight}px`
         } as CSSProperties
       }
-      onMouseMove={(e) => {
+      onMouseMove={() => {
         // 전체화면·최대화에서는 클릭으로 조작 줄이 나온 뒤에만 마우스 이동으로 유지한다
         if (!quietChrome || showControls) pokeControls()
         if (!fullscreen) return
-        // 밑장빼기 전체화면에서는 가장자리에 창을 띄우지 않는다
-        if (deckActiveRef.current) {
-          if (edgePanelRef.current) setEdgePanel(null)
-          return
-        }
-        if (!showControls) {
-          if (edgePanelRef.current) setEdgePanel(null)
-          return
-        }
-        const edge = 4
-        const at = e.clientX <= edge ? 'filter' : e.clientX >= window.innerWidth - edge ? 'playlist' : e.clientY >= window.innerHeight - edge ? 'bookmarks' : null
-        if (at) setEdgePanel(at)
-        else if (edgePanelRef.current && !(e.target as Element).closest('.filter-slot, .playlist-slot, .bookmarks-slot')) setEdgePanel(null)
+        // 밑장빼기 전체화면에서는 가장자리 팝업을 띄우지 않는다
+        if (deckActiveRef.current && edgePanelRef.current) setEdgePanel(null)
+      }}
+      onPointerDownCapture={(e) => {
+        if (!fullscreen || deckActiveRef.current || e.button !== 0) return
+        const target = e.target as Element
+        const insidePanel = !!target.closest('.filter-slot, .playlist-slot, .bookmarks-slot')
+        if (edgePanelRef.current && !insidePanel) setEdgePanel(null)
+        if (insidePanel || !showControls) return
+        if (target.closest('button, a, input, select, textarea, .menu, .modal')) return
+        const at = fullscreenEdgePanel(e.clientX, e.clientY, window.innerWidth, window.innerHeight)
+        if (!at) return
+        // 가장자리 클릭은 팝업만 연다. 태그·조작 줄·재생 상태는 그대로 둔다
+        e.preventDefault()
+        e.stopPropagation()
+        setEdgePanel(at)
       }}
       onMouseLeave={() => fullscreen && setEdgePanel(null)}
       onDragOver={(e) => {
@@ -1350,6 +1354,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
               catalog={catalog}
               onChange={saveCatalog}
               onToggleOpen={() => (fullscreen ? setEdgePanel(null) : updateSettings({ filterOpen: !settingsRef.current.filterOpen }))}
+              onMouseLeave={() => fullscreen && setEdgePanel(null)}
               resizer={
                 <PanelResizer
                   panel="filter"
@@ -1501,6 +1506,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
             <PlaylistPanel
               open={fullscreen || settings.playlistOpen}
               onToggleOpen={() => (fullscreen ? setEdgePanel(null) : updateSettings({ playlistOpen: !settings.playlistOpen }))}
+              onMouseLeave={() => fullscreen && setEdgePanel(null)}
               tabs={tabs.map((tab) => ({ id: tab.id, name: playlistName(tab, t('playlist')) }))}
               activeTabId={activeTabId}
               items={visibleItems}
@@ -1564,6 +1570,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
           <BookmarksPanel
             open={fullscreen || settings.bookmarksOpen}
             onToggleOpen={() => (fullscreen ? setEdgePanel(null) : updateSettings({ bookmarksOpen: !settings.bookmarksOpen }))}
+            onMouseLeave={() => fullscreen && setEdgePanel(null)}
             path={bookmarkPath}
             bookmarks={bookmarks}
             onJump={jumpToBookmark}
