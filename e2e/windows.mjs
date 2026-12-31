@@ -211,8 +211,13 @@ try {
   for (let i = 1; i <= 30; i++) copyFileSync(green, join(many, `${String(i).padStart(2, '0')}.mp4`))
   await winCall(({ BrowserWindow }, p) => BrowserWindow.getAllWindows()[0].webContents.send('event:open-files', p), [many])
   await page.waitForFunction(() => document.querySelectorAll('.playlist-item').length >= 30, null, { timeout: 20000 })
+  const target = await page.locator('.playlist-item').nth(16).locator('.playlist-name').textContent()
   await page.locator('.playlist-item').nth(16).dblclick()
-  await page.waitForFunction(() => document.querySelector('.playlist-item.active .playlist-name')?.textContent === '17.mp4', null, { timeout: 15000 })
+  await page.waitForFunction(
+    (name) => document.querySelector('.playlist-item.active .playlist-name')?.textContent === name,
+    target,
+    { timeout: 15000 }
+  )
   await sleep(500)
   const place = await page.evaluate(() => {
     const list = document.querySelector('.playlist-list')
@@ -230,7 +235,7 @@ try {
       scrollable: list.scrollHeight - list.clientHeight > 40
     }
   })
-  check('재생 중인 줄이 재생목록 가운데', !!place?.scrollable && place.name === '17.mp4' && place.delta < 20 && place.visible, place)
+  check('재생 중인 줄이 재생목록 가운데', !!place?.scrollable && place.name === target && place.delta < 20 && place.visible, place)
   const playlistBox = (await layout()).playlist
   await capture('playlist-center', [[playlistBox.x + 20, playlistBox.y + 40]])
 
