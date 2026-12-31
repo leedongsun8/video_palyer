@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { catalogIds, sameProductCode } from './actorSearch'
+import { ageOnDate, catalogIds, sameProductCode } from './actorSearch'
 import {
   parseAvdbsActorList,
   parseAvdbsProfile,
@@ -11,6 +11,16 @@ import {
   parseShukanoshiActors,
   pickAvdbsHit
 } from './actorParse'
+
+describe('ageOnDate', () => {
+  it('출시일에 생일이 지났는지로 만 나이를 센다', () => {
+    expect(ageOnDate('2000-10-15 (26세)', '2025-06-13')).toBe(24)
+    expect(ageOnDate('1997-12-03 (29세)', '2022-10-28')).toBe(24)
+    expect(ageOnDate('2000-10-15', '2025-10-15')).toBe(25)
+    expect(ageOnDate('2000-10-15', '1999-01-01')).toBeNull()
+    expect(ageOnDate('모름', '2025-06-13')).toBeNull()
+  })
+})
 
 describe('catalogIds', () => {
   it('품번을 작품 페이지 번호로 바꾼다', () => {

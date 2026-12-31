@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import type { ActorProfile } from '@shared/actorSearch'
+import { ageOnDate, type ActorProfile } from '@shared/actorSearch'
 import { productCodeFromName } from '@shared/productCode'
-import { useT } from '../lib/i18n'
+import { useT, type TFunction } from '../lib/i18n'
 
 interface Props {
   name: string
@@ -10,6 +10,26 @@ interface Props {
 
 function actorName(actor: ActorProfile): string {
   return [actor.nameKo, actor.nameJa, actor.nameEn].filter(Boolean).join(' / ')
+}
+
+function shortName(actor: ActorProfile): string {
+  return actor.nameKo || actor.nameJa || actor.nameEn
+}
+
+function releaseLine(
+  released: string,
+  actors: ActorProfile[],
+  t: TFunction
+): string {
+  const ages = actors
+    .map((actor) => {
+      const age = ageOnDate(actor.birth, released)
+      if (age == null) return ''
+      const label = t('actorSearchAge', { age: String(age) })
+      return actors.length > 1 ? `${shortName(actor)} ${label}` : label
+    })
+    .filter(Boolean)
+  return ages.length ? `${released} (${ages.join(', ')})` : released
 }
 
 /** 품번으로 공개 작품 페이지의 배우를 찾고, 로그인 없이 보이는 배우 정보를 보여 준다 */
@@ -65,7 +85,7 @@ export function ActorSearchDialog({ name, onClose }: Props) {
           <dl className="actor-search-work">
             <div>
               <dt>{t('actorSearchReleased')}</dt>
-              <dd>{released}</dd>
+              <dd>{releaseLine(released, actors, t)}</dd>
             </div>
           </dl>
         )}

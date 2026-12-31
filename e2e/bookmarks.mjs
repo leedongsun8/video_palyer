@@ -248,7 +248,8 @@ check(
     actorProfile.includes('B80 / W59 / H90') &&
     actorProfile.includes('D 컵') &&
     actorProfile.includes('25년 06월') &&
-    actorReleased.includes('2025-06-13'),
+    actorReleased.includes('2025-06-13') &&
+    actorReleased.includes('24세'),
   { actorProfile, actorReleased }
 )
 await page.keyboard.press('Enter')
