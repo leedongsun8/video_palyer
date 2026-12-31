@@ -18,6 +18,17 @@ export async function addBookmark(path: string, time: number): Promise<Bookmark[
   return next
 }
 
+export async function updateBookmark(path: string, id: string, time: number): Promise<Bookmark[]> {
+  const fp = await fingerprintOf(path)
+  const list = getBookmarksByFingerprint(fp)
+  if (!Number.isFinite(time) || time < 0 || !list.some((b) => b.id === id)) return list
+  const rounded = Math.round(time * 1000) / 1000
+  if (findNearbyBookmark(list.filter((b) => b.id !== id), rounded)) return list
+  const next = sortBookmarks(list.map((b) => (b.id === id ? { ...b, time: rounded } : b)))
+  setBookmarksByFingerprint(fp, next)
+  return next
+}
+
 export async function removeBookmark(path: string, id: string): Promise<Bookmark[]> {
   const fp = await fingerprintOf(path)
   const next = getBookmarksByFingerprint(fp).filter((b) => b.id !== id)

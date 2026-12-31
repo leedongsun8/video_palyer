@@ -16,6 +16,14 @@ export function findNearbyBookmark(list: readonly Bookmark[], time: number): Boo
   return list.find((b) => Math.abs(b.time - time) <= BOOKMARK_NEAR_SECONDS)
 }
 
+/** 책갈피 시간을 프레임 수만큼 옮긴다. 영상 밖으로는 나가지 않는다 */
+export function shiftBookmarkTime(time: number, frames: number, fps: number, duration = 0): number {
+  const rate = Number.isFinite(fps) && fps > 0 ? fps : 30
+  const next = time + frames / rate
+  const max = Number.isFinite(duration) && duration > 0 ? duration : next
+  return Math.round(Math.min(Math.max(0, next), Math.max(0, max)) * 1000) / 1000
+}
+
 /** 저장된 값이 깨져 있어도 쓸 수 있는 항목만 남긴다 */
 export function sanitizeBookmarks(raw: unknown): Bookmark[] {
   if (!Array.isArray(raw)) return []

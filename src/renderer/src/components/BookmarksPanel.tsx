@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { Bookmark } from '@shared/bookmarks'
+import { shiftBookmarkTime, type Bookmark } from '@shared/bookmarks'
 import type { BookmarkSort } from '@shared/types'
 import { formatTime } from '../lib/format'
 import { shuffled } from '../lib/shuffle'
@@ -27,6 +27,12 @@ interface Props {
   onJump: (time: number) => void
   /** 다른 영상의 책갈피: 그 영상을 열고 그 위치부터 */
   onJumpOther: (path: string, time: number) => void
+  /** 책갈피 시간을 프레임 단위로 고친 뒤 저장 */
+  onRetime: (path: string, id: string, time: number) => void
+  /** 지금 보는 영상의 책갈피를 끄는 동안 재생 화면을 그 시각으로 맞춘다 */
+  onScrub: (time: number) => void
+  fps: number
+  duration: number
   onRemove: (id: string) => void
   onRemoveOther: (path: string, id: string) => void
   /** 값이 바뀌면 모아보기를 다시 읽는다 */
@@ -44,6 +50,10 @@ interface CardItem {
 
 const CARD_MIN = 64
 const CARD_MAX = 240
+/** 이만큼(px) 움직이기 전에 떼면 클릭, 넘으면 시간 수정 */
+const DRAG_PX = 4
+/** 가로로 이만큼 끌 때마다 한 프레임 */
+const FRAME_PX = 6
 
 function clampWidth(width: number): number {
   if (!Number.isFinite(width)) return 112
@@ -64,23 +74,100 @@ function sortCards(items: CardItem[], sort: BookmarkSort, randomIds: readonly st
 function BookmarkCard({
   path,
   bookmark,
+  live,
+  fps,
+  duration,
   onJump,
-  onRemove
+  onRemove,
+  onRetime,
+  onScrub
 }: {
   path: string
   bookmark: Bookmark
+  live: boolean
+  fps: number
+  duration: number
   onJump: () => void
   onRemove: () => void
+  onRetime: (time: number) => void
+  onScrub: (time: number) => void
 }) {
   const t = useT()
-  const thumbs = useThumbnails(path, [bookmark.time])
-  const label = `${fileName(path)} ${formatTime(bookmark.time)}`
+  const [preview, setPreview] = useState<number | null>(null)
+  const time = preview ?? bookmark.time
+  const thumbs = useThumbnails(path, [time], true)
+  const lastThumb = useRef<string | undefined>(undefined)
+  if (thumbs[time]) lastThumb.current = thumbs[time]
+  const thumb = thumbs[time] ?? lastThumb.current
+  const label = `${fileName(path)} ${formatTime(time)}`
+  const drag = useRef<{ x: number; start: number; moved: boolean; fps: number; duration: number } | null>(null)
+  const previewRef = useRef(preview)
+  previewRef.current = preview
+
+  const applyDrag = (clientX: number): void => {
+    const state = drag.current
+    if (!state) return
+    const frames = Math.round((clientX - state.x) / FRAME_PX)
+    const next = shiftBookmarkTime(state.start, frames, state.fps, state.duration)
+    if (previewRef.current === next) return
+    previewRef.current = next
+    setPreview(next)
+    if (live) onScrub(next)
+  }
+
   return (
-    <div className="bookmark-card" data-time={bookmark.time.toFixed(1)} data-path={path} data-id={bookmark.id} title={label}>
-      <button className="bookmark-jump" onClick={onJump} title={label}>
+    <div
+      className={`bookmark-card${preview !== null ? ' dragging' : ''}`}
+      data-time={time.toFixed(3)}
+      data-path={path}
+      data-id={bookmark.id}
+      title={label}
+    >
+      <button
+        className="bookmark-jump"
+        title={label}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return
+          e.currentTarget.setPointerCapture(e.pointerId)
+          drag.current = { x: e.clientX, start: bookmark.time, moved: false, fps: fps || 30, duration }
+          if (!fps || !duration) {
+            void window.api.probe(path).then((info) => {
+              if (!drag.current) return
+              if (info.fps && info.fps > 0) drag.current.fps = info.fps
+              if (info.duration > 0) drag.current.duration = info.duration
+            })
+          }
+        }}
+        onPointerMove={(e) => {
+          const state = drag.current
+          if (!state) return
+          if (!state.moved && Math.abs(e.clientX - state.x) < DRAG_PX) return
+          state.moved = true
+          applyDrag(e.clientX)
+        }}
+        onPointerUp={(e) => {
+          const state = drag.current
+          drag.current = null
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+          if (!state) return
+          if (!state.moved) {
+            setPreview(null)
+            onJump()
+            return
+          }
+          const next = previewRef.current ?? state.start
+          setPreview(null)
+          if (Math.abs(next - state.start) > 0.0005) onRetime(next)
+        }}
+        onPointerCancel={() => {
+          drag.current = null
+          setPreview(null)
+        }}
+      >
         <span className="bookmark-thumb">
-          {thumbs[bookmark.time] && <img src={thumbs[bookmark.time]} alt="" draggable={false} />}
+          {thumb && <img src={thumb} alt="" draggable={false} />}
         </span>
+        {preview !== null && <span className="bookmark-drag-time">{formatTime(preview)}</span>}
       </button>
       <button className="bookmark-remove" title={t('bookmarkRemove')} onClick={onRemove}>
         <CloseIcon size={11} />
@@ -91,7 +178,7 @@ function BookmarkCard({
 
 /** 아래 책갈피 영역. 썸네일만 보여 주고, 파일명과 시간은 마우스를 올리면 나온다 */
 export function BookmarksPanel(props: Props) {
-  const { open, onToggleOpen, path, bookmarks, scope, onScope, sort, randomIds, cardWidth, onSort, onCardWidth, paths, onJump, onJumpOther, onRemove, onRemoveOther, reload, resizer, onMouseLeave } = props
+  const { open, onToggleOpen, path, bookmarks, scope, onScope, sort, randomIds, cardWidth, onSort, onCardWidth, paths, onJump, onJumpOther, onRetime, onScrub, fps, duration, onRemove, onRemoveOther, reload, resizer, onMouseLeave } = props
   const t = useT()
   const [all, setAll] = useState<Record<string, Bookmark[]>>({})
   const pathsKey = paths.join('\n')
@@ -193,7 +280,12 @@ export function BookmarksPanel(props: Props) {
                   key={item.bookmark.id}
                   path={item.path}
                   bookmark={item.bookmark}
+                  live={item.path === path}
+                  fps={item.path === path ? fps : 0}
+                  duration={item.path === path ? duration : 0}
                   onJump={() => (item.path === path ? onJump(item.bookmark.time) : onJumpOther(item.path, item.bookmark.time))}
+                  onRetime={(time) => onRetime(item.path, item.bookmark.id, time)}
+                  onScrub={onScrub}
                   onRemove={() => (item.path === path ? onRemove(item.bookmark.id) : onRemoveOther(item.path, item.bookmark.id))}
                 />
               ))}

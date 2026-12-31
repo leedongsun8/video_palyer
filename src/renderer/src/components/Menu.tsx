@@ -44,12 +44,13 @@ interface ItemProps {
   onClick?: () => void
   children: ReactNode
   hint?: ReactNode
+  className?: string
 }
 
-export function MenuItem({ selected, disabled, onClick, children, hint }: ItemProps) {
+export function MenuItem({ selected, disabled, onClick, children, hint, className }: ItemProps) {
   return (
     <button
-      className={`menu-item${selected ? ' selected' : ''}`}
+      className={`menu-item${selected ? ' selected' : ''}${className ? ` ${className}` : ''}`}
       disabled={disabled}
       onClick={onClick}
     >
