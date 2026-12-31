@@ -33,6 +33,7 @@ import { useMpvView } from './hooks/useMpvView'
 import { useTestPlayer } from './hooks/useTestPlayer'
 import { clamp, fileName, formatTime } from './lib/format'
 import { numpadSeekPercent } from './lib/numpadSeek'
+import { nameMatchesQuery } from './lib/nameQuery'
 import { I18nProvider, systemLanguage, useT } from './lib/i18n'
 import { SHUFFLE_ORDER, drawBag, pickShuffle } from './lib/shuffle'
 
@@ -99,6 +100,10 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
   const [playingTabId, setPlayingTabId] = useState<string | null>(null)
   const [items, setItems] = useState<PlaylistItem[]>([])
   const [currentIndex, setCurrentIndex] = useState(-1)
+  /** Enter나 돋보기로 적용한 파일명 검색. 입력 중인 글자는 목록을 바꾸지 않는다 */
+  const [nameQuery, setNameQuery] = useState('')
+  const nameQueryRef = useRef(nameQuery)
+  nameQueryRef.current = nameQuery
   const [fullscreen, setFullscreen] = useState(false)
   /** 전체화면에서 화면 끝에 마우스를 대면 잠깐 나오는 창 */
   const [edgePanel, setEdgePanel] = useState<'filter' | 'playlist' | 'bookmarks' | null>(null)
@@ -234,12 +239,14 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
 
   const itemMatchesFilter = useCallback((path: string) => {
     const cat = catalogRef.current
-    return matchesFilters(
-      tagsByPathRef.current[path] ?? [],
-      cat.filters,
-      cat.activeTagIds,
-      cat.matchMode,
-      cat.untaggedOnly
+    return (
+      matchesFilters(
+        tagsByPathRef.current[path] ?? [],
+        cat.filters,
+        cat.activeTagIds,
+        cat.matchMode,
+        cat.untaggedOnly
+      ) && nameMatchesQuery(fileName(path), nameQueryRef.current)
     )
   }, [])
 
@@ -527,16 +534,17 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
 
   const visibleIndexes = items
     .map((_, i) => i)
-    .filter((i) =>
-      matchesFilters(
-        tagsByPath[items[i].path] ?? [],
-        catalog.filters,
-        catalog.activeTagIds,
-        catalog.matchMode,
-        catalog.untaggedOnly
-      )
+    .filter(
+      (i) =>
+        matchesFilters(
+          tagsByPath[items[i].path] ?? [],
+          catalog.filters,
+          catalog.activeTagIds,
+          catalog.matchMode,
+          catalog.untaggedOnly
+        ) && nameMatchesQuery(items[i].name, nameQuery)
     )
-  const filtering = catalog.untaggedOnly || catalog.activeTagIds.length > 0
+  const filtering = catalog.untaggedOnly || catalog.activeTagIds.length > 0 || nameQuery.trim() !== ''
   const visibleItems = visibleIndexes.map((i) => items[i])
   const visibleCurrent = playingTabId === activeTabId ? visibleIndexes.indexOf(currentIndex) : -1
   const playingTab = tabs.find((tab) => tab.id === playingTabId)
@@ -1463,6 +1471,8 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
               onAddTab={addTab}
               onRenameTab={renameTab}
               onDeleteTab={deleteTab}
+              searchActive={nameQuery.trim() !== ''}
+              onSearch={setNameQuery}
               emptyMessage={
                 filtering && items.length > 0 ? t('playlistFilteredEmpty') : undefined
               }

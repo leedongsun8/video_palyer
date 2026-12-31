@@ -146,6 +146,13 @@ export const SpeedIcon = () => (
   </Svg>
 )
 
+export const SearchIcon = () => (
+  <Svg size={16}>
+    <circle cx="11" cy="11" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+    <path d="M15.6 15.6L20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+  </Svg>
+)
+
 export const CloseIcon = ({ size = 16 }: { size?: number }) => (
   <Svg size={size}>
     <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />

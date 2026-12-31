@@ -4,6 +4,7 @@ import { formatTime } from '../lib/format'
 import { useT } from '../lib/i18n'
 import { playlistCenterScrollTop } from '../lib/playlistScroll'
 import { CloseIcon, FolderOpenIcon, PlayIcon, PlusIcon, RepeatIcon, ShuffleIcon } from './Icons'
+import { NameSearch } from './NameSearch'
 import { Menu, MenuDivider, MenuItem } from './Menu'
 
 /** 경로별 재생 시간(초). 한 번 읽으면 목록을 다시 열어도 다시 재지 않는다 */
@@ -88,6 +89,8 @@ interface Props {
   onAddTab: () => void
   onRenameTab: (id: string, name: string) => void
   onDeleteTab: (id: string) => void
+  searchActive: boolean
+  onSearch: (query: string) => void
 }
 
 const CONTEXT_MENU_HEIGHT = 280
@@ -117,7 +120,9 @@ export function PlaylistPanel({
   onSelectTab,
   onAddTab,
   onRenameTab,
-  onDeleteTab
+  onDeleteTab,
+  searchActive,
+  onSearch
 }: Props) {
   const t = useT()
   const listRef = useRef<HTMLOListElement>(null)
@@ -280,6 +285,7 @@ export function PlaylistPanel({
           +
         </button>
       </div>
+      <NameSearch active={searchActive} onSearch={onSearch} />
       {hiddenNowPlaying && (
         <div className="playlist-now" title={hiddenNowPlaying}>
           <span className="playlist-now-icon">
