@@ -305,21 +305,17 @@ button:disabled {
 /* ---------- OSD / 토스트 ---------- */
 .osd {
   position: absolute;
-  bottom: 28px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 8px 16px;
+  left: 0;
+  top: 0;
+  max-width: calc(100% - 16px);
+  padding: 6px 12px;
   border-radius: 999px;
   background: rgba(20, 20, 24, 0.82);
   backdrop-filter: blur(8px);
   font-size: 14px;
+  white-space: nowrap;
   pointer-events: none;
-  z-index: 15;
-  transition: bottom 0.25s;
-}
-
-.osd.raised {
-  bottom: 210px;
+  z-index: 16;
 }
 
 .toast {

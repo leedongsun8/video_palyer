@@ -172,24 +172,64 @@ try {
   s = await state()
   const seekOsd = await page.evaluate(() => {
     const osd = document.querySelector('.osd')
-    const controls = document.querySelector('.controls')
-    if (!osd || !controls) return null
+    const time = document.querySelector('.time')
+    const stage = document.querySelector('.stage')
+    if (!osd || !time || !stage) return null
     const o = osd.getBoundingClientRect()
-    const c = controls.getBoundingClientRect()
-    const stage = document.querySelector('.stage')?.getBoundingClientRect()
+    const t = time.getBoundingClientRect()
+    const s = stage.getBoundingClientRect()
     return {
       text: osd.textContent,
-      raised: osd.classList.contains('raised'),
-      aboveControls: o.bottom <= c.top + 4,
-      lowerHalf: !!stage && o.top > stage.top + stage.height / 2
+      besideDuration: o.left >= t.right - 2 && Math.abs((o.top + o.bottom) / 2 - (t.top + t.bottom) / 2) <= 10,
+      notCentered: Math.abs((o.left + o.right) / 2 - (s.left + s.right) / 2) > 40
     }
   })
   check('→ 5초 앞으로', s.t - before >= 4.5, { before, ...s })
   check(
-    '건너뛰기 안내는 가운데 아래, 시간과 +5초',
-    !!seekOsd?.text?.includes('+5초') && /\d:\d\d/.test(seekOsd?.text ?? '') && seekOsd.raised && seekOsd.aboveControls && seekOsd.lowerHalf,
+    '건너뛰기 안내는 총 영상 길이 옆, 시간과 +5초',
+    !!seekOsd?.text?.includes('+5초') && /\d:\d\d/.test(seekOsd?.text ?? '') && seekOsd.besideDuration && seekOsd.notCentered,
     seekOsd
   )
+  await page.evaluate(() => window.__player.play())
+  await page.mouse.move(8, 8)
+  await page.waitForFunction(
+    () =>
+      document.querySelector('.app')?.classList.contains('idle') &&
+      getComputedStyle(document.querySelector('.controls')).opacity === '0',
+    null,
+    { timeout: 5000 }
+  )
+  // 키를 누르면 조작 줄이 다시 나오므로, 숨은 상태에서는 휠로 볼륨 안내를 띄운다
+  await page.evaluate(() => {
+    document.querySelector('.stage')?.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true }))
+  })
+  await sleep(200)
+  const hiddenOsd = await page.evaluate(() => {
+    const osd = document.querySelector('.osd')
+    const time = document.querySelector('.time')
+    const controls = document.querySelector('.controls')
+    if (!osd || !time || !controls) return null
+    const o = osd.getBoundingClientRect()
+    const t = time.getBoundingClientRect()
+    return {
+      text: osd.textContent,
+      idle: !!document.querySelector('.app')?.classList.contains('idle'),
+      controlsOpacity: getComputedStyle(controls).opacity,
+      visible: o.width > 0 && o.height > 0 && getComputedStyle(osd).opacity !== '0',
+      besideDuration: o.left >= t.right - 2 && Math.abs((o.top + o.bottom) / 2 - (t.top + t.bottom) / 2) <= 10
+    }
+  })
+  check(
+    '조작 줄이 숨어도 안내는 총 영상 길이 옆에 보임',
+    !!hiddenOsd?.text?.includes('볼륨') &&
+      hiddenOsd.idle &&
+      hiddenOsd.controlsOpacity === '0' &&
+      hiddenOsd.visible &&
+      hiddenOsd.besideDuration,
+    hiddenOsd
+  )
+  await page.keyboard.press('ArrowDown')
+  await sleep(200)
   await page.evaluate(() => window.__player.pause())
   await page.click('button[title="설정"]')
   await page.locator('.seek-step-row').nth(0).locator('input').fill('8')

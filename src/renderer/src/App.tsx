@@ -23,6 +23,7 @@ import { TagDialog } from './components/TagDialog'
 import { VideoTags } from './components/VideoTags'
 import { PlaybackInfo } from './components/PlaybackInfo'
 import { DeckDialog } from './components/DeckDialog'
+import { Osd } from './components/Osd'
 import { WindowButtons } from './components/WindowButtons'
 import type { Bookmark } from '@shared/bookmarks'
 import { findNearbyBookmark } from '@shared/bookmarks'
@@ -1535,7 +1536,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
               getTime={player.getTime}
             />
 
-            {osd && <div className={`osd${showControls ? ' raised' : ''}`}>{osd}</div>}
+            {osd && <Osd text={osd} />}
 
             {resumeToast !== null && (
               <div className="toast" onClick={(e) => e.stopPropagation()}>
