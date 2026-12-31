@@ -1266,6 +1266,40 @@ button:disabled {
   overflow-x: auto;
 }
 
+.name-search-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.name-search {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 6px 8px;
+  outline: none;
+}
+
+.name-search:focus {
+  border-color: var(--accent);
+}
+
+.name-search-btn,
+.name-search-clear {
+  flex: none;
+}
+
+.playlist > .name-search-row {
+  margin: 8px 10px 0;
+}
+
 .playlist-tab,
 .playlist-tab-add,
 .playlist-tab-name {
