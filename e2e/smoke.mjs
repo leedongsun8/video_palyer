@@ -329,6 +329,16 @@ try {
   s = await waitFor((s) => s.title === '02 MKV AC3.mkv' && playing(s))
   check('검색을 지우면 다시 MKV로 돌아가 이어서 확인', s.items === 5 && s.src === FILES.mkv, s)
 
+  await page.locator('.playlist-item', { hasText: '01 기본 H264.mp4' }).click({ button: 'right' })
+  await page.locator('.menu-item', { hasText: '이름 바꾸기' }).click()
+  await page.waitForSelector('.playlist-file-name')
+  await page.keyboard.type('ABC')
+  const typedName = await page.locator('.playlist-file-name').inputValue()
+  check('재생목록 이름 바꾸기에 여러 글자를 이어서 칠 수 있음', typedName === 'ABC', typedName)
+  await page.locator('.playlist-file-name').fill('01 기본 H264')
+  await page.keyboard.press('Enter')
+  await page.waitForSelector('.playlist-file-name', { state: 'detached' })
+
   await page.mouse.move(640, 500, { steps: 5 })
   await click('button[title="자막"]')
   await shot('03-subtitle-menu')
