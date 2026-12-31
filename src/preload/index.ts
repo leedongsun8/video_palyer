@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { IPC } from '@shared/ipc'
+import type { ActorSearchResult } from '@shared/actorSearch'
 import type { Bookmark } from '@shared/bookmarks'
 import type { DeckState } from '@shared/types'
 import type { MpvCommand, MpvState } from '@shared/mpv'
@@ -87,6 +88,7 @@ const api = {
   trashMedia: (path: string): Promise<TrashResult> => ipcRenderer.invoke(IPC.trashMedia, path),
   renameMedia: (path: string, stem: string): Promise<RenameResult> => ipcRenderer.invoke(IPC.renameMedia, path, stem),
   fileSizes: (paths: string[]): Promise<Record<string, number>> => ipcRenderer.invoke(IPC.fileSizes, paths),
+  searchActors: (code: string): Promise<ActorSearchResult> => ipcRenderer.invoke(IPC.searchActors, code),
   showInFolder: (path: string): Promise<void> => ipcRenderer.invoke(IPC.showInFolder, path),
 
   setFullscreen: (value: boolean): Promise<void> => ipcRenderer.invoke(IPC.setFullscreen, value),
