@@ -1146,6 +1146,7 @@ button:disabled {
 }
 
 .bookmark-jump {
+  position: relative;
   width: 100%;
   display: flex;
   flex-direction: column;
@@ -1156,6 +1157,7 @@ button:disabled {
   color: var(--text);
   cursor: pointer;
   font: inherit;
+  touch-action: none;
 }
 
 .bookmark-thumb {
@@ -1179,8 +1181,32 @@ button:disabled {
   border-color: var(--accent);
 }
 
+.bookmark-card.dragging .bookmark-thumb {
+  border-color: var(--accent);
+}
+
+.bookmark-drag-time {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-size: 11px;
+  pointer-events: none;
+}
+
 .bookmark-sort {
   margin-right: 6px;
+}
+
+.stage-menu-tag {
+  min-height: 64px;
+}
+
+.stage-menu-bookmark {
+  min-height: 32px;
 }
 
 .bookmark-remove {
@@ -1884,7 +1910,7 @@ body.resizing-y * {
 }
 
 .bookmark-scope {
-  margin-right: 6px;
+  margin-right: 16px;
 }
 
 

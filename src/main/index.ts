@@ -29,7 +29,7 @@ import {
   setSettings
 } from './store'
 import { assignVideoTags, getTagsForPath, syncTagsForPaths } from './tags'
-import { addBookmark, getBookmarks, getBookmarksForPaths, removeBookmark } from './bookmarks'
+import { addBookmark, getBookmarks, getBookmarksForPaths, removeBookmark, updateBookmark } from './bookmarks'
 import { exportBackup, importBackup, openBackupFolder, runAutoBackup } from './backup'
 import { isLockEnabled, MIN_PASSWORD_LENGTH, removePassword, savePassword, verifyPassword } from './lock'
 import { expandPaths } from './expandPaths'
@@ -238,7 +238,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle(IPC.probe, (_e, path: string) => getMediaInfo(path))
     ipcMain.handle(IPC.playbackStats, () => player!.stats())
     ipcMain.on(IPC.playerCommand, (_e, cmd: MpvCommand) => player?.command(cmd))
-    ipcMain.handle(IPC.thumbnail, (_e, path: string, time: number) => getThumbnail(path, time))
+    ipcMain.handle(IPC.thumbnail, (_e, path: string, time: number, accurate?: boolean) => getThumbnail(path, time, accurate === true))
     ipcMain.handle(IPC.readSubtitle, (_e, path: string) => readSubtitleBytes(path))
     ipcMain.handle(IPC.findSubtitle, (_e, path: string) => findExternalSubtitles(path))
     ipcMain.handle(IPC.extractSubtitle, (_e, path: string, index: number) =>
@@ -267,6 +267,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle(IPC.getBookmarks, (_e, path: string) => getBookmarks(path))
     ipcMain.handle(IPC.addBookmark, (_e, path: string, time: number) => addBookmark(path, time))
     ipcMain.handle(IPC.removeBookmark, (_e, path: string, id: string) => removeBookmark(path, id))
+    ipcMain.handle(IPC.updateBookmark, (_e, path: string, id: string, time: number) => updateBookmark(path, id, time))
     ipcMain.handle(IPC.getBookmarksMany, (_e, paths: string[]) => getBookmarksForPaths(paths))
     ipcMain.handle(IPC.getDeckState, () => getDeckState())
     ipcMain.handle(IPC.setDeckState, (_e, state: DeckState) => setDeckState(state))

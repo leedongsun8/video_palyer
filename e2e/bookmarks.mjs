@@ -171,6 +171,90 @@ const first = Number(await page.locator('.bookmark-card').nth(0).getAttribute('d
 const now = await currentTime()
 check('책갈피를 누르면 그 위치로 이동', Math.abs(now - first) < 3 && Number(second) > first, { now, first, second })
 
+const headerGap = await page.evaluate(() => {
+  const scope = document.querySelector('.bookmark-scope').getBoundingClientRect()
+  const sort = document.querySelector('.bookmark-sort').getBoundingClientRect()
+  return Math.round(sort.left - scope.right)
+})
+check('범위와 정렬 사이에 간격', headerGap >= 12, headerGap)
+
+await page.evaluate(() => {
+  window.__player.currentTime = 20
+  window.__player.pause()
+})
+await sleep(300)
+const stage = await page.locator('.stage').boundingBox()
+await page.mouse.click(stage.x + stage.width / 2, stage.y + stage.height / 2, { button: 'right' })
+await page.waitForSelector('.stage-menu-bookmark', { timeout: 2000 })
+const menuHeights = await page.evaluate(() => {
+  const tag = document.querySelector('.stage-menu-tag')
+  const mark = document.querySelector('.stage-menu-bookmark')
+  return {
+    tag: Math.round(tag.getBoundingClientRect().height),
+    mark: Math.round(mark.getBoundingClientRect().height),
+    tagText: tag.textContent,
+    markText: mark.textContent
+  }
+})
+check(
+  '재생 화면 우클릭에 책갈피 추가가 있고 태그 버튼이 두 배 높이',
+  menuHeights.tagText.includes('태그 추가') &&
+    menuHeights.markText.includes('책갈피 추가') &&
+    menuHeights.tag >= menuHeights.mark * 1.8 &&
+    menuHeights.tag <= menuHeights.mark * 2.2,
+  menuHeights
+)
+await page.evaluate(() => window.__player.pause())
+const beforeMenu = (await cards()).length
+await page.locator('.stage-menu-bookmark').click()
+await sleep(400)
+check('재생 화면 메뉴로 책갈피 추가', (await cards()).length === beforeMenu + 1, await cards())
+await page.evaluate(() => {
+  const card = [...document.querySelectorAll('.bookmark-card')].find((c) => Math.abs(Number(c.dataset.time) - 20) < 1)
+  card?.querySelector('.bookmark-remove')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+})
+await sleep(300)
+check('메뉴로 넣은 책갈피를 지워 원래 개수로', (await cards()).length === beforeMenu, await cards())
+
+// 5b) 좌우로 끌면 프레임 단위로 시간을 고치고, 조금만 움직여도 클릭으로 보지 않음
+await page.evaluate(() => window.__player.pause())
+const dragCard = page.locator('.bookmark-card').first()
+const dragBefore = Number(await dragCard.getAttribute('data-time'))
+const dragId = await dragCard.getAttribute('data-id')
+const dragBox = await dragCard.locator('.bookmark-jump').boundingBox()
+await page.mouse.move(dragBox.x + dragBox.width / 2, dragBox.y + dragBox.height / 2)
+await page.mouse.down()
+await page.mouse.move(dragBox.x + dragBox.width / 2 + 48, dragBox.y + dragBox.height / 2, { steps: 8 })
+await sleep(200)
+const dragging = await page.evaluate((id) => {
+  const card = document.querySelector(`.bookmark-card[data-id="${id}"]`)
+  return {
+    time: Number(card.getAttribute('data-time')),
+    label: card.querySelector('.bookmark-drag-time')?.textContent ?? '',
+    paused: window.__player.paused
+  }
+}, dragId)
+check('끄는 동안 시간이 보이고 영상이 그 프레임을 따라감', dragging.time > dragBefore && dragging.label.length > 0 && dragging.paused, {
+  dragBefore,
+  dragging
+})
+await page.mouse.up()
+await sleep(400)
+const dragAfter = Number(await page.locator(`.bookmark-card[data-id="${dragId}"]`).getAttribute('data-time'))
+const dragNow = await currentTime()
+check('손을 떼면 고친 시간이 저장되고 그 자리에 멈춤', dragAfter > dragBefore && Math.abs(dragNow - dragAfter) < 0.2 && (await page.evaluate(() => window.__player.paused)), {
+  dragBefore,
+  dragAfter,
+  dragNow
+})
+await page.locator(`.bookmark-card[data-id="${dragId}"] .bookmark-jump`).click()
+await sleep(250)
+await page.evaluate(() => window.__player.pause())
+check('끈 뒤에도 누르면 그 위치로 이동', Math.abs((await currentTime()) - dragAfter) < 0.4, {
+  now: await currentTime(),
+  dragAfter
+})
+
 // 6) 파일을 옮기고 이름을 바꿔도 책갈피 유지
 const moved = join(folder, '이름바꿈.mp4')
 await page.evaluate(() => window.api.setSettings({ language: 'ko' }))

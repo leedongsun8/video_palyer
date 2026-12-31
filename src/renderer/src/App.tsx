@@ -1123,6 +1123,26 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [bookmarkPath, t]
   )
+  const retimeBookmark = useCallback(
+    async (path: string, id: string, time: number) => {
+      const list = await window.api.updateBookmark(path, id, time)
+      const saved = list.find((b) => b.id === id)
+      if (path === bookmarkPath) setBookmarks(list)
+      else setBookmarkReload((n) => n + 1)
+      if (!saved || Math.abs(saved.time - time) > 0.001) showOsd(t('bookmarkExists'))
+      else showOsd(`${t('bookmarkMoved')} ${formatTime(saved.time)}`)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [bookmarkPath, t]
+  )
+  const scrubBookmark = useCallback(
+    (time: number) => {
+      if (!player.isPaused()) player.setPausedTo(true)
+      player.seek(time)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [player.isPaused, player.seek, player.setPausedTo]
+  )
   const jumpToBookmark = useCallback(
     (time: number) => {
       player.seek(time)
@@ -1589,6 +1609,10 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
             path={bookmarkPath}
             bookmarks={bookmarks}
             onJump={jumpToBookmark}
+            onRetime={(path, id, time) => void retimeBookmark(path, id, time)}
+            onScrub={scrubBookmark}
+            fps={player.info?.fps ?? 0}
+            duration={player.duration}
             onRemove={(id) => void removeBookmark(id)}
             scope={settings.bookmarkScope}
             onScope={(bookmarkScope) => updateSettings({ bookmarkScope })}
@@ -1628,11 +1652,12 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
             position: 'fixed',
             left: Math.min(stageMenu.x, window.innerWidth - 200),
             right: 'auto',
-            top: Math.min(stageMenu.y, window.innerHeight - 60),
+            top: Math.min(stageMenu.y, window.innerHeight - 120),
             bottom: 'auto'
           }}
         >
           <MenuItem
+            className="stage-menu-tag"
             onClick={() => {
               const info = player.info
               setStageMenu(null)
@@ -1640,6 +1665,15 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
             }}
           >
             {t('addTag')}
+          </MenuItem>
+          <MenuItem
+            className="stage-menu-bookmark"
+            onClick={() => {
+              setStageMenu(null)
+              void addBookmarkAt(player.getTime())
+            }}
+          >
+            {t('addBookmark')}
           </MenuItem>
         </Menu>
       )}

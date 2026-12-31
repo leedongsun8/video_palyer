@@ -9,6 +9,7 @@ export const IPC = {
   getBookmarks: 'bookmarks:get',
   addBookmark: 'bookmarks:add',
   removeBookmark: 'bookmarks:remove',
+  updateBookmark: 'bookmarks:update',
   getBookmarksMany: 'bookmarks:get-many',
   getDeckState: 'deck:get',
   setDeckState: 'deck:set',
