@@ -11,8 +11,15 @@ export interface ActorProfile {
 }
 
 export type ActorSearchResult =
-  | { ok: true; actors: ActorProfile[] }
+  | { ok: true; actors: ActorProfile[]; released: string }
   | { ok: false; reason: 'not-found' | 'failed' }
+
+/** 품번을 비교할 때 하이픈과 대소문자를 무시한다 */
+export function sameProductCode(a: string, b: string): boolean {
+  const norm = (value: string): string => value.toUpperCase().replace(/[^A-Z0-9]/g, '')
+  const left = norm(a)
+  return left.length > 0 && left === norm(b)
+}
 
 /** 품번을 공개 작품 페이지 주소에 쓰는 형태로 바꾼다 */
 export function catalogIds(code: string): string[] {

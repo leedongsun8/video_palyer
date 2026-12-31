@@ -35,17 +35,51 @@ function unique(names: string[]): string[] {
   return out
 }
 
-/** コノミタグ 작품 페이지의 Movie JSON에서 배우 이름을 읽는다 */
-export function parseKonomitagActors(html: string): string[] {
-  const names: string[] = []
+function konomitagMovie(html: string): { actor?: { name?: string }[]; datePublished?: string } | null {
   for (const m of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/gi)) {
     try {
-      const data = JSON.parse(m[1]) as { '@type'?: string; actor?: { name?: string }[] }
-      if (data['@type'] !== 'Movie' || !Array.isArray(data.actor)) continue
-      for (const actor of data.actor) if (actor?.name) names.push(actor.name)
+      const data = JSON.parse(m[1]) as { '@type'?: string; actor?: { name?: string }[]; datePublished?: string }
+      if (data['@type'] === 'Movie') return data
     } catch {
       // 페이지 스크립트가 JSON이 아니면 다음 블록을 본다
     }
+  }
+  return null
+}
+
+/** コノミタグ 작품 페이지의 품번 */
+export function parseKonomitagCode(html: string): string {
+  const m = html.match(/品番<\/th>\s*<td[^>]*>\s*(?:<span[^>]*>)?\s*([A-Za-z0-9][A-Za-z0-9-]{1,24})/)
+  return m ? m[1].toUpperCase() : ''
+}
+
+/** コノミタグ 작품 페이지의 출시일. JSON의 날짜를 먼저 본다 */
+export function parseKonomitagReleased(html: string): string {
+  const published = konomitagMovie(html)?.datePublished ?? ''
+  const fromJson = published.match(/^(\d{4}-\d{2}-\d{2})/)
+  if (fromJson) return fromJson[1]
+  const row = html.match(/発売日<\/th>[\s\S]{0,180}?(\d{4}-\d{2}-\d{2})/)
+  return row ? row[1] : ''
+}
+
+/** コノミタグ 검색 결과의 작품 주소. 관련 작품보다 앞에 나온 것을 먼저 본다 */
+export function parseKonomitagWorkLinks(html: string): string[] {
+  const links: string[] = []
+  const seen = new Set<string>()
+  for (const m of html.matchAll(/href="(\/works\/[^"?#]+)"/g)) {
+    if (seen.has(m[1])) continue
+    seen.add(m[1])
+    links.push(m[1])
+  }
+  return links
+}
+
+/** コノミタグ 작품 페이지의 Movie JSON에서 배우 이름을 읽는다 */
+export function parseKonomitagActors(html: string): string[] {
+  const names: string[] = []
+  const movie = konomitagMovie(html)
+  if (movie && Array.isArray(movie.actor)) {
+    for (const actor of movie.actor) if (actor?.name) names.push(actor.name)
   }
   if (names.length) return unique(names)
   for (const m of html.matchAll(/href="\/performer\/[^"]+"[^>]*>([^<]+)</g)) names.push(m[1])

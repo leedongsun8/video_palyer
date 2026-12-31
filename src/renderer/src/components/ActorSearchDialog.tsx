@@ -18,6 +18,7 @@ export function ActorSearchDialog({ name, onClose }: Props) {
   const code = productCodeFromName(name)
   const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'failed' | 'missing'>(code ? 'loading' : 'idle')
   const [actors, setActors] = useState<ActorProfile[]>([])
+  const [released, setReleased] = useState('')
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -41,6 +42,7 @@ export function ActorSearchDialog({ name, onClose }: Props) {
         return
       }
       setActors(result.actors)
+      setReleased(result.released)
       setStatus('done')
     })
     return () => {
@@ -59,6 +61,14 @@ export function ActorSearchDialog({ name, onClose }: Props) {
         {status === 'loading' && <p className="actor-search-status">{t('actorSearchLoading')}</p>}
         {status === 'failed' && <p className="actor-search-status">{t('actorSearchFailed')}</p>}
         {status === 'missing' && <p className="actor-search-status">{t('actorSearchNotFound')}</p>}
+        {status === 'done' && released && (
+          <dl className="actor-search-work">
+            <div>
+              <dt>{t('actorSearchReleased')}</dt>
+              <dd>{released}</dd>
+            </div>
+          </dl>
+        )}
         {status === 'done' &&
           actors.map((actor) => (
             <dl className="actor-search-profile" key={`${actor.nameJa}-${actor.nameKo}`}>

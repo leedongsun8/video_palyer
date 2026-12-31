@@ -237,6 +237,7 @@ check(
 )
 await page.waitForSelector('.actor-search-profile', { timeout: 25000 })
 const actorProfile = await page.locator('.actor-search-profile').innerText()
+const actorReleased = await page.locator('.actor-search-work').innerText()
 check(
   '품번으로 배우 정보를 보여 줌',
   actorProfile.includes('혼조 하나') &&
@@ -246,8 +247,9 @@ check(
     actorProfile.includes('157 cm') &&
     actorProfile.includes('B80 / W59 / H90') &&
     actorProfile.includes('D 컵') &&
-    actorProfile.includes('25년 06월'),
-  actorProfile
+    actorProfile.includes('25년 06월') &&
+    actorReleased.includes('2025-06-13'),
+  { actorProfile, actorReleased }
 )
 await page.keyboard.press('Enter')
 await sleep(200)
