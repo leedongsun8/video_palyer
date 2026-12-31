@@ -2,7 +2,7 @@
 // 사용법: node e2e/windows.mjs <Sage.exe 경로>
 import { _electron as electron } from 'playwright'
 import { execFile, execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -203,6 +203,36 @@ try {
   await expectVideo('mkv', isRed)
   const stats = await page.evaluate(() => window.api.getPlaybackStats())
   check('재생 정보', typeof stats.cpu === 'number', stats)
+
+  // 재생 중인 줄이 재생목록 가운데로 오는지. Linux E2E와 같은 동작을 Windows 설치본에서도 확인한다.
+  await winCall(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ x: 20, y: 20, width: 960, height: 680 }))
+  const many = join(work, 'many')
+  mkdirSync(many)
+  for (let i = 1; i <= 30; i++) copyFileSync(green, join(many, `${String(i).padStart(2, '0')}.mp4`))
+  await winCall(({ BrowserWindow }, p) => BrowserWindow.getAllWindows()[0].webContents.send('event:open-files', p), [many])
+  await page.waitForFunction(() => document.querySelectorAll('.playlist-item').length >= 30, null, { timeout: 20000 })
+  await page.locator('.playlist-item').nth(16).dblclick()
+  await page.waitForFunction(() => document.querySelector('.playlist-item.active .playlist-name')?.textContent === '17.mp4', null, { timeout: 15000 })
+  await sleep(500)
+  const place = await page.evaluate(() => {
+    const list = document.querySelector('.playlist-list')
+    const active = document.querySelector('.playlist-item.active')
+    if (!list || !active) return null
+    const lr = list.getBoundingClientRect()
+    const ar = active.getBoundingClientRect()
+    return {
+      name: active.querySelector('.playlist-name')?.textContent ?? null,
+      delta: Math.abs((ar.top + ar.bottom) / 2 - (lr.top + lr.bottom) / 2),
+      scrollTop: list.scrollTop,
+      clientHeight: list.clientHeight,
+      scrollHeight: list.scrollHeight,
+      visible: ar.top >= lr.top - 1 && ar.bottom <= lr.bottom + 1,
+      scrollable: list.scrollHeight - list.clientHeight > 40
+    }
+  })
+  check('재생 중인 줄이 재생목록 가운데', !!place?.scrollable && place.name === '17.mp4' && place.delta < 20 && place.visible, place)
+  const playlistBox = (await layout()).playlist
+  await capture('playlist-center', [[playlistBox.x + 20, playlistBox.y + 40]])
 
   const trashed = await page.evaluate((p) => window.api.trashMedia(p), red)
   check('재생 중인 파일 삭제', trashed.ok, trashed)
