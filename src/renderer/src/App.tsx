@@ -33,6 +33,7 @@ import { useMpvView } from './hooks/useMpvView'
 import { useTestPlayer } from './hooks/useTestPlayer'
 import { clamp, fileName, formatTime } from './lib/format'
 import { numpadSeekPercent } from './lib/numpadSeek'
+import { formatSeekOsd, noteRightSeekMod, seekAlt, seekCtrl, type RightSeekMods } from './lib/seekModifiers'
 import { nameMatchesQuery } from './lib/nameQuery'
 import { nextUpdateToast, UPDATE_TOAST_MS } from './lib/updateToast'
 import { I18nProvider, systemLanguage, useT } from './lib/i18n'
@@ -840,8 +841,9 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
     const fps = info.fps ?? 30
     // mpv는 지정한 시각 이후의 첫 프레임에 멈추므로 경계보다 조금 앞을 가리킨다
     const frame = Math.round(player.getTime() * fps) + dir
-    player.seek(Math.max(0, frame / fps - 0.25 / fps))
-    showOsd(dir < 0 ? t('framePrev') : t('frameNext'))
+    const to = Math.max(0, frame / fps)
+    player.seek(Math.max(0, to - 0.25 / fps))
+    showOsd(formatSeekOsd(dir, formatTime(to), t('seekStepFrame')))
   }
 
   // ---------- 키보드 ----------
@@ -867,9 +869,10 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
       target.tagName === 'TEXTAREA'
     )
       return
-    const ctrl = e.ctrlKey || e.metaKey
+    const ctrl = seekCtrl(e, rightSeekMods.current)
+    const alt = seekAlt(e, rightSeekMods.current)
     let handled = true
-    const percent = !ctrl && !e.altKey && !e.shiftKey ? numpadSeekPercent(e.code) : null
+    const percent = !ctrl && !alt && !e.shiftKey ? numpadSeekPercent(e.code) : null
     if (percent !== null) {
       const duration = player.duration
       if (player.info && duration > 0) {
@@ -886,15 +889,17 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
       case 'ArrowLeft':
       case 'ArrowRight': {
         const dir = e.key === 'ArrowRight' ? 1 : -1
-        if (e.altKey) {
+        if (alt) {
           stepFrame(dir)
           break
         }
-        // Ctrl: 1분, Shift: 30초, 그냥: 5초
+        // Ctrl: 1분, Shift: 30초, 그냥: 5초. 오른쪽 한/영은 Alt, 한자는 Ctrl로 본다
         const step = ctrl ? 60 : e.shiftKey ? 30 : 5
         const to = Math.max(0, player.getTime() + dir * step)
         player.seek(to)
-        showOsd(`${dir < 0 ? '◀' : '▶'} ${formatTime(to)}`)
+        const sign = dir < 0 ? '-' : '+'
+        const stepLabel = ctrl ? t('seekStepMin', { sign }) : t('seekStepSec', { sign, seconds: step })
+        showOsd(formatSeekOsd(dir, formatTime(to), stepLabel))
         break
       }
       case 'ArrowUp':
@@ -988,10 +993,24 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
   }
   const keyHandlerRef = useRef(keyHandler)
   keyHandlerRef.current = keyHandler
+  const rightSeekMods = useRef<RightSeekMods>({ alt: false, ctrl: false })
   useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => keyHandlerRef.current(e)
+    const onKey = (e: KeyboardEvent): void => {
+      noteRightSeekMod(rightSeekMods.current, e, e.type === 'keydown')
+      if (e.type === 'keydown') keyHandlerRef.current(e)
+    }
+    const clearRightMods = (): void => {
+      rightSeekMods.current.alt = false
+      rightSeekMods.current.ctrl = false
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keyup', onKey)
+    window.addEventListener('blur', clearRightMods)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onKey)
+      window.removeEventListener('blur', clearRightMods)
+    }
   }, [])
 
   // ESC: 어떤 창이 떠 있어도(전체화면 포함) 재생을 멈추고 창을 최소화한다
@@ -1412,7 +1431,7 @@ function PlayerApp({ settings, setSettings, locked, lockEnabled, onLockEnabledCh
               getTime={player.getTime}
             />
 
-            {osd && <div className="osd">{osd}</div>}
+            {osd && <div className={`osd${showControls ? ' raised' : ''}`}>{osd}</div>}
 
             {resumeToast !== null && (
               <div className="toast" onClick={(e) => e.stopPropagation()}>
