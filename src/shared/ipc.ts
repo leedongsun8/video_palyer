@@ -36,6 +36,7 @@ export const IPC = {
   trashMedia: 'fs:trash-media',
   renameMedia: 'fs:rename-media',
   fileSizes: 'fs:file-sizes',
+  searchActors: 'actor:search',
   showInFolder: 'fs:show-in-folder',
   setFullscreen: 'window:set-fullscreen',
   isFullscreen: 'window:is-fullscreen',

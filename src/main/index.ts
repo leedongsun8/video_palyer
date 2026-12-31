@@ -34,6 +34,7 @@ import { exportBackup, importBackup, openBackupFolder, runAutoBackup } from './b
 import { isLockEnabled, MIN_PASSWORD_LENGTH, removePassword, savePassword, verifyPassword } from './lock'
 import { expandPaths } from './expandPaths'
 import { fileSizes, renameMedia } from './renameMedia'
+import { searchActorsByCode } from './actorLookup'
 import { trashMedia } from './trash'
 import { applyUpdateChannel, checkForUpdates, initUpdater, installUpdate } from './updater'
 import { endWindowDrag, startWindowDrag } from './windowDrag'
@@ -299,6 +300,7 @@ if (!app.requestSingleInstanceLock()) {
       return renameMedia(path, stem)
     })
     ipcMain.handle(IPC.fileSizes, (_e, paths: string[]) => fileSizes(paths))
+    ipcMain.handle(IPC.searchActors, (_e, code: string) => searchActorsByCode(code))
     ipcMain.handle(IPC.showInFolder, (_e, path: string) => shell.showItemInFolder(path))
     ipcMain.handle(IPC.setFullscreen, (_e, value: boolean) => setFullscreen(win(), value))
     ipcMain.handle(IPC.isFullscreen, () => isFullscreen(win()))

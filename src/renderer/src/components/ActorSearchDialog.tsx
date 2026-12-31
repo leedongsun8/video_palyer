@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import type { ActorProfile } from '@shared/actorSearch'
 import { productCodeFromName } from '@shared/productCode'
 import { useT } from '../lib/i18n'
 
@@ -7,10 +8,16 @@ interface Props {
   onClose: () => void
 }
 
-/** 배우 검색 확인 창. 지금은 파일명에서 찾은 품번만 보여 준다 */
+function actorName(actor: ActorProfile): string {
+  return [actor.nameKo, actor.nameJa, actor.nameEn].filter(Boolean).join(' / ')
+}
+
+/** 품번으로 공개 작품 페이지의 배우를 찾고, 로그인 없이 보이는 배우 정보를 보여 준다 */
 export function ActorSearchDialog({ name, onClose }: Props) {
   const t = useT()
   const code = productCodeFromName(name)
+  const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'failed' | 'missing'>(code ? 'loading' : 'idle')
+  const [actors, setActors] = useState<ActorProfile[]>([])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -23,6 +30,24 @@ export function ActorSearchDialog({ name, onClose }: Props) {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
 
+  useEffect(() => {
+    if (!code) return
+    let closed = false
+    setStatus('loading')
+    void window.api.searchActors(code).then((result) => {
+      if (closed) return
+      if (!result.ok) {
+        setStatus(result.reason === 'failed' ? 'failed' : 'missing')
+        return
+      }
+      setActors(result.actors)
+      setStatus('done')
+    })
+    return () => {
+      closed = true
+    }
+  }, [code])
+
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
       <div className="modal actor-search-dialog" role="dialog" onMouseDown={(e) => e.stopPropagation()}>
@@ -31,6 +56,48 @@ export function ActorSearchDialog({ name, onClose }: Props) {
         </div>
         <p className="actor-search-hint">{t('actorSearchHint')}</p>
         <p className="actor-search-code">{code ? t('actorSearchCode', { code }) : t('actorSearchNoCode')}</p>
+        {status === 'loading' && <p className="actor-search-status">{t('actorSearchLoading')}</p>}
+        {status === 'failed' && <p className="actor-search-status">{t('actorSearchFailed')}</p>}
+        {status === 'missing' && <p className="actor-search-status">{t('actorSearchNotFound')}</p>}
+        {status === 'done' &&
+          actors.map((actor) => (
+            <dl className="actor-search-profile" key={`${actor.nameJa}-${actor.nameKo}`}>
+              <div>
+                <dt>{t('actorSearchActor')}</dt>
+                <dd>{actorName(actor)}</dd>
+              </div>
+              {actor.birth && (
+                <div>
+                  <dt>{t('actorSearchBirth')}</dt>
+                  <dd>{actor.birth}</dd>
+                </div>
+              )}
+              {actor.height && (
+                <div>
+                  <dt>{t('actorSearchHeight')}</dt>
+                  <dd>{actor.height}</dd>
+                </div>
+              )}
+              {actor.size && (
+                <div>
+                  <dt>{t('actorSearchSize')}</dt>
+                  <dd>{actor.size}</dd>
+                </div>
+              )}
+              {actor.cup && (
+                <div>
+                  <dt>{t('actorSearchCup')}</dt>
+                  <dd>{actor.cup}</dd>
+                </div>
+              )}
+              {actor.debut && (
+                <div>
+                  <dt>{t('actorSearchDebut')}</dt>
+                  <dd>{actor.debut}</dd>
+                </div>
+              )}
+            </dl>
+          ))}
         <div className="dialog-actions">
           <button className="text-btn primary" onClick={onClose} autoFocus>
             {t('close')} <kbd>Enter</kbd>

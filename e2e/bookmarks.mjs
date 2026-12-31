@@ -235,6 +235,20 @@ check(
     actorPopup.dimmer,
   actorPopup
 )
+await page.waitForSelector('.actor-search-profile', { timeout: 25000 })
+const actorProfile = await page.locator('.actor-search-profile').innerText()
+check(
+  '품번으로 배우 정보를 보여 줌',
+  actorProfile.includes('혼조 하나') &&
+    actorProfile.includes('本城はな') &&
+    actorProfile.includes('Hana Honjo') &&
+    actorProfile.includes('2000-10-15') &&
+    actorProfile.includes('157 cm') &&
+    actorProfile.includes('B80 / W59 / H90') &&
+    actorProfile.includes('D 컵') &&
+    actorProfile.includes('25년 06월'),
+  actorProfile
+)
 await page.keyboard.press('Enter')
 await sleep(200)
 check('Enter로 배우 검색 팝업이 닫힘', (await page.locator('.actor-search-dialog').count()) === 0, null)

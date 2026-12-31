@@ -3,7 +3,7 @@
 //   RECORD=1   → e2e/output/video 에 녹화
 //   SHOTS=1    → e2e/output 에 스크린샷 저장
 import { _electron as electron } from 'playwright'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { appendFileSync, copyFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FILES, makeMedia } from './make-media.mjs'
@@ -705,6 +705,33 @@ try {
   await page.locator('.playlist-tab', { hasText: 'Playlist' }).click()
   await page.waitForSelector('.playlist-item')
   check('원래 탭으로 돌아가면 목록이 다시 보임', (await page.locator('.playlist-item').count()) > 0, await page.locator('.playlist-item').count())
+
+  const coded = join(tmpdir(), 'MIFD-627 smoke.mp4')
+  copyFileSync(FILES.mp4, coded)
+  appendFileSync(coded, 'actor-search-smoke')
+  await app.evaluate(({ BrowserWindow }, paths) => {
+    BrowserWindow.getAllWindows()[0].webContents.send('event:open-files', paths)
+  }, [coded])
+  await page.waitForFunction(() => document.querySelector('.titlebar-name')?.textContent === 'MIFD-627 smoke.mp4', null, { timeout: 10000 })
+  const codedStage = await page.locator('.stage').boundingBox()
+  await page.mouse.click(codedStage.x + codedStage.width / 2, codedStage.y + codedStage.height / 2, { button: 'right' })
+  await page.waitForSelector('.stage-menu-actor', { timeout: 2000 })
+  await page.locator('.stage-menu-actor').click()
+  await page.waitForSelector('.actor-search-profile', { timeout: 25000 })
+  const actorProfile = await page.locator('.actor-search-profile').innerText()
+  check(
+    '품번으로 배우 이름과 프로필을 보여 줌',
+    actorProfile.includes('혼조 하나') &&
+      actorProfile.includes('本城はな') &&
+      actorProfile.includes('Hana Honjo') &&
+      actorProfile.includes('2000-10-15') &&
+      actorProfile.includes('157 cm') &&
+      actorProfile.includes('B80 / W59 / H90'),
+    actorProfile
+  )
+  await page.keyboard.press('Enter')
+  await page.waitForSelector('.actor-search-dialog', { state: 'detached' })
+  rmSync(coded, { force: true })
 
   await sleep(700)
   await app.close()
