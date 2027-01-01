@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mpvArgs, mpvView, mpvVolume } from './mpv'
+import { demuxerLavfOptions, mpvArgs, mpvView, mpvVolume } from './mpv'
 
 describe('mpvVolume', () => {
   it('maps silence and full volume to the ends', () => {
@@ -44,6 +44,18 @@ describe('mpvView', () => {
     const fitted = 337.5
     const top = (stage.height - fitted * 2) / 2 + view.panY * fitted * 2
     expect(top).toBeCloseTo(((stage.height - fitted) / 2) * 2)
+  })
+})
+
+describe('demuxerLavfOptions', () => {
+  it('asks AVI demuxing to generate missing timestamps', () => {
+    expect(demuxerLavfOptions('D:\\\\clips\\\\sample.AVI')).toBe('fflags=+genpts')
+    expect(demuxerLavfOptions('/tmp/clip.avi')).toBe('fflags=+genpts')
+  })
+
+  it('clears the option for files that are not AVI', () => {
+    expect(demuxerLavfOptions('/tmp/clip.mp4')).toBe('')
+    expect(demuxerLavfOptions('/tmp/clip.mkv')).toBe('')
   })
 })
 

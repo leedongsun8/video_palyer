@@ -863,6 +863,32 @@ try {
   await page.waitForSelector('.actor-search-dialog', { state: 'detached' })
   rmSync(pptFile, { force: true })
 
+  // H.264+B프레임 AVI. 표시 시각이 없어도 영상 프레임이 나와야 한다
+  await app.evaluate(({ BrowserWindow }, paths) => {
+    BrowserWindow.getAllWindows()[0].webContents.send('event:open-files', paths)
+  }, [FILES.aviH264])
+  s = await waitFor((s) => s.title === '06 H264 B프레임.avi' && playing(s) && s.w === 856, 15000)
+  let aviStats = null
+  for (let i = 0; i < 20; i++) {
+    aviStats = await page.evaluate(() => window.api.getPlaybackStats())
+    if (aviStats.fps > 10) break
+    await sleep(250)
+  }
+  check('H.264 AVI도 영상 프레임이 나옴', playing(s) && s.w === 856 && aviStats && aviStats.fps > 10, { s, aviStats })
+  await shot('12-avi-h264')
+
+  await app.evaluate(({ BrowserWindow }, paths) => {
+    BrowserWindow.getAllWindows()[0].webContents.send('event:open-files', paths)
+  }, [FILES.mp4])
+  s = await waitFor((s) => s.src === FILES.mp4 && playing(s), 15000)
+  let mp4Stats = null
+  for (let i = 0; i < 20; i++) {
+    mp4Stats = await page.evaluate(() => window.api.getPlaybackStats())
+    if (mp4Stats.fps > 10) break
+    await sleep(250)
+  }
+  check('AVI 다음에 연 MP4도 영상 프레임이 나옴', playing(s) && mp4Stats && mp4Stats.fps > 10, { s, mp4Stats })
+
   await sleep(700)
   await app.close()
   app = await electron.launch({
