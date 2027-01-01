@@ -101,6 +101,11 @@ export function mpvView(
   return view
 }
 
+/** AVI에는 프레임마다의 표시 시각이 없다. mpv는 오래 떠 있으므로 다른 파일을 열 때는 비운다 */
+export function demuxerLavfOptions(path: string): string {
+  return /\.avi$/i.test(path) ? 'fflags=+genpts' : ''
+}
+
 export function mpvArgs(opts: { ipc: string; wid: string | null; hwdec: boolean; silent: boolean; platform: string }): string[] {
   const args = [
     '--no-config',

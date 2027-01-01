@@ -15,7 +15,8 @@ export const FILES = {
   mkv: join(MEDIA_DIR, '02 MKV AC3.mkv'),
   avi: join(MEDIA_DIR, '03 옛날 AVI.avi'),
   hevc: join(MEDIA_DIR, '04 HEVC.mkv'),
-  mp3: join(MEDIA_DIR, '05 음악.mp3')
+  mp3: join(MEDIA_DIR, '05 음악.mp3'),
+  aviH264: join(MEDIA_DIR, '06 H264 B프레임.avi')
 }
 
 const run = (args) => execFileSync(ffmpeg, ['-y', '-loglevel', 'error', ...args], { stdio: 'inherit' })
@@ -58,6 +59,9 @@ export function makeMedia() {
 
   run([...lavfi('mandelbrot=size=640x480:rate=25'), ...lavfi('sine=frequency=330'),
     '-t', '45', '-c:v', 'mpeg4', '-q:v', '5', '-c:a', 'libmp3lame', FILES.avi])
+  // AVI는 프레임 표시 시각이 없고, B프레임이 있으면 순서가 뒤집힌다
+  run([...lavfi('testsrc=size=856x480:rate=30000/1001'), ...lavfi('sine=frequency=480:sample_rate=48000'),
+    '-t', '8', '-c:v', 'libx264', '-bf', '2', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ac', '2', '-shortest', FILES.aviH264])
   run([...lavfi('smptebars=size=1280x720:rate=30'), ...lavfi('sine=frequency=550'),
     '-t', '40', '-c:v', 'libx265', '-x265-params', 'log-level=error', '-pix_fmt', 'yuv420p', '-c:a', 'aac', FILES.hevc])
   run([...lavfi('sine=frequency=500'), '-t', '30', '-c:a', 'libmp3lame', FILES.mp3])

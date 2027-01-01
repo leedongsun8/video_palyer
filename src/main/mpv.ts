@@ -4,7 +4,7 @@ import { connect, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { app, type BrowserWindow } from 'electron'
-import { emptyMpvState, mpvArgs, mpvVolume, type MpvCommand, type MpvState, type MpvView } from '@shared/mpv'
+import { demuxerLavfOptions, emptyMpvState, mpvArgs, mpvVolume, type MpvCommand, type MpvState, type MpvView } from '@shared/mpv'
 import type { PlaybackStats } from '@shared/types'
 import { sampleCpuLoad } from './cpuLoad'
 
@@ -284,6 +284,8 @@ export class MpvEngine {
         this.audio = 1
         this.state = { ...emptyMpvState(cmd.id), time: cmd.start, paused: !cmd.autoplay }
         this.emit()
+        // loadfile 전에 넣어야 이번 파일의 타임스탬프 생성에 쓰인다
+        this.set('demuxer-lavf-o', demuxerLavfOptions(cmd.path))
         this.set('start', cmd.start > 0 ? String(cmd.start) : 'none')
         this.set('pause', !cmd.autoplay)
         void this.send(['loadfile', cmd.path, 'replace'], (data) => {
