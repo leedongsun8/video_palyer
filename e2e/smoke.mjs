@@ -369,7 +369,11 @@ try {
     info = await page.evaluate(() => document.querySelector('.playback-info')?.textContent ?? '')
     if (!/디코더(CPU|GPU)/.test(info)) await sleep(250)
   }
-  check('오른쪽에 재생 정보(디코더/CPU) 표시', /mpv 재생/.test(info) && /디코더(CPU|GPU)/.test(info) && /CPU\d+%/.test(info), info)
+  check(
+    '오른쪽에 재생 정보(파일명/디코더/CPU) 표시',
+    info.includes('03 옛날 AVI.avi') && /mpv 재생/.test(info) && /디코더(CPU|GPU)/.test(info) && /CPU\d+%/.test(info),
+    info
+  )
 
   // 5초 점프는 로딩 아이콘 없이 바로 이동해야 한다
   const beforeJump = await page.evaluate(() => window.__player.currentTime)
