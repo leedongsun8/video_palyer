@@ -2009,6 +2009,7 @@ body.resizing-y * {
   top: calc(var(--titlebar-h) + 6px);
   right: 14px;
   z-index: 15;
+  max-width: min(420px, calc(100% - 28px));
   padding: 7px 11px 8px;
   font-size: 11.5px;
   line-height: 1.45;
@@ -2036,6 +2037,10 @@ body.resizing-y * {
 
 .playback-info dd {
   margin: 0;
+}
+
+.playback-info-name {
+  overflow-wrap: anywhere;
 }
 
 .playback-info.busy {

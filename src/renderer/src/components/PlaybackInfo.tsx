@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { extOf } from '@shared/formats'
 import type { MediaInfo, PlaybackStats } from '@shared/types'
 import { useTimedShow } from '../hooks/useTimedShow'
 import { useT } from '../lib/i18n'
@@ -51,7 +50,7 @@ export function PlaybackInfo({ mediaKey, peek = 0, info, audioIndex, loading, ve
       <div className="playback-info-title">{t('infoEngine')}</div>
       <dl>
         <dt>{t('infoFile')}</dt>
-        <dd>{extOf(info.path)}</dd>
+        <dd className="playback-info-name">{info.name}</dd>
         <dt>{t('infoVideo')}</dt>
         <dd>{videoLine}</dd>
         <dt>{t('infoAudio')}</dt>
