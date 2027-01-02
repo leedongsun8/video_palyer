@@ -1,9 +1,13 @@
 // 책갈피: B 키 / 진행바 우클릭으로 추가, 진행바 표시, 눌러서 이동, 삭제, 파일 이름을 바꿔도 유지
 import { _electron as electron } from 'playwright'
+import { execFileSync } from 'node:child_process'
 import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, renameSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createRequire } from 'node:module'
 import { FILES, makeMedia } from './make-media.mjs'
+
+const ffmpeg = createRequire(import.meta.url)('ffmpeg-static')
 
 makeMedia()
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -66,6 +70,37 @@ check('같은 근처는 중복 추가 안 함', (await cards()).length === 2, aw
 // 4) 미리보기 그림이 보임
 await page.waitForFunction(() => !!document.querySelector('.bookmark-thumb img'), null, { timeout: 10000 }).catch(() => undefined)
 check('책갈피에 미리보기 그림', (await page.locator('.bookmark-thumb img').count()) >= 1, null)
+
+// 4a) 긴 영상 뒤쪽 책갈피 그림이 제한 시간 안에 나오고, 다른 영상으로 바꾸면 새 책갈피부터 처리
+const longVideo = join(folder, '긴영상.mp4')
+execFileSync(ffmpeg, [
+  '-y', '-loglevel', 'error',
+  '-f', 'lavfi', '-i', 'testsrc2=size=1920x1080:rate=30',
+  '-t', '210', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-g', '60',
+  longVideo
+], { stdio: 'inherit' })
+await open(longVideo)
+await page.waitForFunction(() => document.querySelector('.titlebar-name')?.textContent === '긴영상.mp4', null, { timeout: 15000 })
+await page.evaluate((p) => window.api.addBookmark(p, 200), longVideo)
+await page.reload()
+await page.waitForSelector('.bookmark-card')
+const lateStarted = Date.now()
+await page.waitForFunction(() => !!document.querySelector('.bookmark-thumb img'), null, { timeout: 8000 }).catch(() => undefined)
+const lateMs = Date.now() - lateStarted
+check('긴 영상 뒤쪽 책갈피 그림이 제한 시간 안에 나옴', (await page.locator('.bookmark-thumb img').count()) >= 1 && lateMs < 8000, {
+  lateMs,
+  thumbs: await page.locator('.bookmark-thumb img').count()
+})
+await open(video)
+await page.waitForFunction(() => document.querySelector('.titlebar-name')?.textContent === '책갈피.mp4', null, { timeout: 10000 })
+await page.waitForSelector('.bookmark-card')
+const switchStarted = Date.now()
+await page.waitForFunction(() => !!document.querySelector('.bookmark-thumb img'), null, { timeout: 8000 }).catch(() => undefined)
+const switchMs = Date.now() - switchStarted
+check('다른 영상으로 바꿔도 지금 책갈피 그림이 바로 나옴', (await page.locator('.bookmark-thumb img').count()) >= 1 && switchMs < 8000, {
+  switchMs,
+  thumbs: await page.locator('.bookmark-thumb img').count()
+})
 
 // 4b) 책갈피가 많으면 다음 줄로 넘어가고 위아래로 스크롤. 창을 키우면 여러 줄이 보임
 const openedPath = video

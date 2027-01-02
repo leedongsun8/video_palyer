@@ -51,8 +51,10 @@ const api = {
     ipcRenderer.invoke(IPC.getBookmarksMany, paths),
   getDeckState: (): Promise<DeckState> => ipcRenderer.invoke(IPC.getDeckState),
   setDeckState: (state: DeckState): Promise<void> => ipcRenderer.invoke(IPC.setDeckState, state),
-  getThumbnail: (path: string, time: number, accurate = false): Promise<Uint8Array | null> =>
-    ipcRenderer.invoke(IPC.thumbnail, path, time, accurate),
+  getThumbnail: (path: string, time: number, accurate = false, token?: string): Promise<Uint8Array | null> =>
+    ipcRenderer.invoke(IPC.thumbnail, path, time, accurate, token),
+  releaseThumbnail: (path: string, time: number, accurate = false, token?: string): Promise<void> =>
+    ipcRenderer.invoke(IPC.thumbnailRelease, path, time, accurate, token),
 
   readSubtitle: (path: string): Promise<Uint8Array> => ipcRenderer.invoke(IPC.readSubtitle, path),
   findSubtitles: (videoPath: string): Promise<string[]> =>
