@@ -8,7 +8,7 @@ import type { DeckState,  FilterCatalog, LockStatus, PasswordResult, SavedPlayli
 import type { MpvCommand } from '@shared/mpv'
 import { getMediaInfo } from './media'
 import { MpvEngine } from './mpv'
-import { getThumbnail } from './thumbnails'
+import { getThumbnail, releaseThumbnail } from './thumbnails'
 import { extractEmbeddedSubtitle, findExternalSubtitles, readSubtitleBytes } from './subtitles'
 import {
   clearResume,
@@ -253,7 +253,12 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle(IPC.probe, (_e, path: string) => getMediaInfo(path))
     ipcMain.handle(IPC.playbackStats, () => player!.stats())
     ipcMain.on(IPC.playerCommand, (_e, cmd: MpvCommand) => player?.command(cmd))
-    ipcMain.handle(IPC.thumbnail, (_e, path: string, time: number, accurate?: boolean) => getThumbnail(path, time, accurate === true))
+    ipcMain.handle(IPC.thumbnail, (_e, path: string, time: number, accurate?: boolean, token?: string) =>
+      getThumbnail(path, time, accurate === true, token)
+    )
+    ipcMain.handle(IPC.thumbnailRelease, (_e, path: string, time: number, accurate?: boolean, token?: string) => {
+      releaseThumbnail(path, time, accurate === true, token)
+    })
     ipcMain.handle(IPC.readSubtitle, (_e, path: string) => readSubtitleBytes(path))
     ipcMain.handle(IPC.findSubtitle, (_e, path: string) => findExternalSubtitles(path))
     ipcMain.handle(IPC.extractSubtitle, (_e, path: string, index: number) =>

@@ -6,6 +6,7 @@ export const IPC = {
   expandPaths: 'fs:expand-paths',
   probe: 'media:probe',
   thumbnail: 'media:thumbnail',
+  thumbnailRelease: 'media:thumbnail-release',
   getBookmarks: 'bookmarks:get',
   addBookmark: 'bookmarks:add',
   removeBookmark: 'bookmarks:remove',

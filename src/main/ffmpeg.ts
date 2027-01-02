@@ -20,8 +20,23 @@ export async function runFfmpeg(args: string[]): Promise<string> {
 }
 
 /** lowPriority: 재생을 방해하지 않도록 백그라운드 우선순위로 실행 */
-export function runFfmpegBinary(args: string[], timeoutMs?: number, lowPriority = false): Promise<Buffer> {
-  return collect(FFMPEG_PATH, args, timeoutMs, lowPriority)
+export function runFfmpegBinary(
+  args: string[],
+  timeoutMs?: number,
+  lowPriority = false,
+  signal?: AbortSignal
+): Promise<Buffer> {
+  return collect(FFMPEG_PATH, args, timeoutMs, lowPriority, signal)
+}
+
+/** JPEG와 함께 showinfo 같은 stderr가 필요할 때 */
+export async function runFfmpegCapture(
+  args: string[],
+  timeoutMs?: number,
+  lowPriority = false,
+  signal?: AbortSignal
+): Promise<{ stdout: Buffer; stderr: string }> {
+  return collectDetailed(FFMPEG_PATH, args, timeoutMs, lowPriority, signal)
 }
 
 /** 프로세스 우선순위 변경. 권한이 없는 등 실패해도 재생에는 영향이 없다 */
@@ -38,20 +53,45 @@ export const PRIORITY = {
   background: constants.priority.PRIORITY_BELOW_NORMAL
 } as const
 
-function collect(bin: string, args: string[], timeoutMs?: number, lowPriority = false): Promise<Buffer> {
+function collect(
+  bin: string,
+  args: string[],
+  timeoutMs?: number,
+  lowPriority = false,
+  signal?: AbortSignal
+): Promise<Buffer> {
+  return collectDetailed(bin, args, timeoutMs, lowPriority, signal).then((r) => r.stdout)
+}
+
+function collectDetailed(
+  bin: string,
+  args: string[],
+  timeoutMs?: number,
+  lowPriority = false,
+  signal?: AbortSignal
+): Promise<{ stdout: Buffer; stderr: string }> {
   return new Promise((resolve, reject) => {
     const proc = spawn(bin, args, { windowsHide: true })
     if (lowPriority) setProcessPriority(proc.pid, PRIORITY.background)
     const out: Buffer[] = []
     const err: Buffer[] = []
     const timer = timeoutMs ? setTimeout(() => proc.kill('SIGKILL'), timeoutMs) : null
+    const onAbort = (): void => {
+      proc.kill('SIGKILL')
+    }
+    if (signal) {
+      if (signal.aborted) proc.kill('SIGKILL')
+      else signal.addEventListener('abort', onAbort, { once: true })
+    }
     proc.stdout.on('data', (d: Buffer) => out.push(d))
     proc.stderr.on('data', (d: Buffer) => err.push(d))
     proc.on('error', reject)
     proc.on('close', (code) => {
       if (timer) clearTimeout(timer)
-      if (code === 0) resolve(Buffer.concat(out))
-      else reject(new Error(Buffer.concat(err).toString('utf8').slice(-2000) || `exit ${code}`))
+      signal?.removeEventListener('abort', onAbort)
+      const stderr = Buffer.concat(err).toString('utf8')
+      if (code === 0) resolve({ stdout: Buffer.concat(out), stderr })
+      else reject(new Error(stderr.slice(-2000) || `exit ${code}`))
     })
   })
 }
