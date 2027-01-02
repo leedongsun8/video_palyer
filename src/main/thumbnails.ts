@@ -1,14 +1,12 @@
 import { extOf } from '@shared/formats'
-import { runFfmpegBinary, runFfmpegCapture } from './ffmpeg'
+import { runFfmpegBinary, runFfmpegCapture, runFfprobe } from './ffmpeg'
 
 const WIDTH = 320
 const MAX_CACHE = 400
 const ACCURATE_TIMEOUT = 12000
 const FAST_TIMEOUT = 5000
-/** TS 입력 탐색이 어긋났다고 볼 최소 지연(초). 한 프레임보다 작게 둔다 */
+/** TS 장면이 요청 시각과 같다고 볼 허용 오차(초). 한 프레임보다 작게 둔다 */
 const TS_LATE_SEC = 0.04
-/** 어긋난 TS를 맞출 때 목표보다 앞에서부터 다시 디코딩하는 여유(초) */
-const TS_PREROLL_SEC = 2
 
 const cache = new Map<string, Uint8Array>()
 const inflight = new Map<string, Promise<Uint8Array | null>>()
@@ -86,22 +84,62 @@ function fastArgs(path: string, time: number): string[] {
   ]
 }
 
-function accurateSeekArgs(path: string, time: number, vf: string, loglevel: string): string[] {
+function accurateSeekArgs(path: string, time: number, vf: string, loglevel: string, copyts = false): string[] {
   return [
     '-hide_banner', '-loglevel', loglevel, '-nostdin',
+    ...(copyts ? ['-copyts'] : []),
     '-ss', time.toFixed(3), '-i', path,
     '-map', '0:V:0', '-frames:v', '1', '-vf', vf,
     '-c:v', 'mjpeg', '-q:v', '5', '-f', 'image2pipe', 'pipe:1'
   ]
 }
 
-function accurateCorrectArgs(path: string, start: number, skip: number, vf: string, loglevel: string): string[] {
+function accurateCorrectArgs(path: string, start: number, skip: number): string[] {
+  // 출력 -ss는 showinfo가 키프레임을 먼저 보게 해서, 목표 시각은 select로 고른다
   return [
-    '-hide_banner', '-loglevel', loglevel, '-nostdin',
-    '-ss', start.toFixed(3), '-i', path, '-ss', skip.toFixed(3),
-    '-map', '0:V:0', '-frames:v', '1', '-vf', vf,
+    '-hide_banner', '-loglevel', 'info', '-nostdin',
+    '-ss', start.toFixed(6), '-i', path,
+    '-map', '0:V:0', '-frames:v', '1',
+    '-vf', `select='gte(t,${skip.toFixed(6)})',scale=${WIDTH}:-2,showinfo`,
     '-c:v', 'mjpeg', '-q:v', '5', '-f', 'image2pipe', 'pipe:1'
   ]
+}
+
+/** 목표 시각보다 앞선 마지막 키프레임. 없으면 첫 키프레임 */
+export function previousKeyframe(keys: number[], target: number): number | null {
+  if (keys.length === 0) return null
+  let prev = keys[0]!
+  for (const key of keys) {
+    if (key <= target + 0.001) prev = key
+    else break
+  }
+  return prev
+}
+
+async function probeTsIndex(path: string): Promise<{ start: number; keys: number[] } | null> {
+  try {
+    const text = await runFfprobe([
+      '-v', 'error', '-select_streams', 'v:0',
+      '-show_entries', 'format=start_time:packet=pts_time,flags',
+      '-show_packets', '-of', 'json', path
+    ])
+    const data = JSON.parse(text) as {
+      format?: { start_time?: string }
+      packets?: { pts_time?: string; flags?: string }[]
+    }
+    const packets = data.packets ?? []
+    const keys = packets
+      .filter((p) => (p.flags ?? '').includes('K') && p.pts_time !== undefined)
+      .map((p) => Number(p.pts_time))
+      .filter((n) => Number.isFinite(n))
+    const startRaw = Number(data.format?.start_time)
+    const firstPts = packets.map((p) => Number(p.pts_time)).find((n) => Number.isFinite(n))
+    const start = Number.isFinite(startRaw) ? startRaw : firstPts
+    if (start === undefined || keys.length === 0) return null
+    return { start, keys }
+  } catch {
+    return null
+  }
 }
 
 function firstShowinfoPts(stderr: string): number | null {
@@ -126,63 +164,78 @@ async function extractFast(path: string, time: number, signal?: AbortSignal): Pr
 async function extractAccurateFrame(
   path: string,
   time: number,
-  signal: AbortSignal
-): Promise<{ bytes: Uint8Array; lateBy: number | null } | null> {
+  signal: AbortSignal,
+  copyts = false
+): Promise<{ bytes: Uint8Array; pts: number | null } | null> {
   const ts = isTransportStream(path)
   const vf = ts ? `scale=${WIDTH}:-2,showinfo` : `scale=${WIDTH}:-2`
   const loglevel = ts ? 'info' : 'error'
   try {
     const { stdout, stderr } = await runFfmpegCapture(
-      accurateSeekArgs(path, time, vf, loglevel),
+      accurateSeekArgs(path, time, vf, loglevel, copyts),
       ACCURATE_TIMEOUT,
       true,
       signal
     )
     const bytes = jpegOrNull(stdout)
     if (!bytes) return null
-    return { bytes, lateBy: ts ? firstShowinfoPts(stderr) : 0 }
+    return { bytes, pts: ts ? firstShowinfoPts(stderr) : 0 }
   } catch {
     return null
   }
 }
 
-async function extractAccurateCorrected(
+async function extractTsFromKeyframe(
   path: string,
   time: number,
-  lateBy: number,
+  start: number,
+  keyPts: number,
   signal: AbortSignal
-): Promise<Uint8Array | null> {
-  const start = Math.max(0, time - Math.max(lateBy, 0) - TS_PREROLL_SEC)
-  const skip = Math.max(0, time - start)
-  const vf = `scale=${WIDTH}:-2,showinfo`
+): Promise<{ bytes: Uint8Array; pts: number | null } | null> {
+  const keyPlay = Math.max(0, keyPts - start)
+  const skip = Math.max(0, time - keyPlay)
   try {
     const { stdout, stderr } = await runFfmpegCapture(
-      accurateCorrectArgs(path, start, skip, vf, 'info'),
+      accurateCorrectArgs(path, keyPlay, skip),
       ACCURATE_TIMEOUT,
       true,
       signal
     )
     const bytes = jpegOrNull(stdout)
     if (!bytes) return null
-    const landed = firstShowinfoPts(stderr)
-    if (landed !== null && landed > TS_LATE_SEC) return null
-    return bytes
+    return { bytes, pts: firstShowinfoPts(stderr) }
   } catch {
     return null
   }
+}
+
+function tsPtsMatches(pts: number | null, start: number, time: number): boolean {
+  return pts !== null && Math.abs(pts - (start + time)) <= TS_LATE_SEC
 }
 
 async function extractAccurate(job: AccurateJob): Promise<Uint8Array | null> {
   const { path, time, abort } = job
-  const frame = await extractAccurateFrame(path, time, abort.signal)
-  if (abort.signal.aborted) return null
-  if (frame) {
-    if (!isTransportStream(path) || (frame.lateBy !== null && frame.lateBy <= TS_LATE_SEC)) {
-      return frame.bytes
-    }
-    const corrected = await extractAccurateCorrected(path, time, frame.lateBy ?? TS_PREROLL_SEC, abort.signal)
+  if (!isTransportStream(path)) {
+    const frame = await extractAccurateFrame(path, time, abort.signal)
     if (abort.signal.aborted) return null
-    if (corrected) return corrected
+    if (frame) return frame.bytes
+    return extractFast(path, time, abort.signal)
+  }
+
+  const index = await probeTsIndex(path)
+  if (abort.signal.aborted) return null
+  const frame = await extractAccurateFrame(path, time, abort.signal, true)
+  if (abort.signal.aborted) return null
+  if (frame && index && tsPtsMatches(frame.pts, index.start, time)) return frame.bytes
+
+  if (index) {
+    const key = previousKeyframe(index.keys, index.start + time)
+    if (key !== null) {
+      const corrected = await extractTsFromKeyframe(path, time, index.start, key, abort.signal)
+      if (abort.signal.aborted) return null
+      const skip = Math.max(0, time - Math.max(0, key - index.start))
+      if (corrected && corrected.pts !== null && Math.abs(corrected.pts - skip) <= TS_LATE_SEC) return corrected.bytes
+    }
   }
   if (abort.signal.aborted) return null
   return extractFast(path, time, abort.signal)

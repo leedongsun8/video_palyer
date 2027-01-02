@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import ffmpegStatic from 'ffmpeg-static'
-import { getThumbnail, releaseThumbnail, resetThumbnailsForTests } from './thumbnails'
+import { getThumbnail, previousKeyframe, releaseThumbnail, resetThumbnailsForTests } from './thumbnails'
 
 const dir = mkdtempSync(join(tmpdir(), 'sage-thumb-'))
 const ffmpeg = ffmpegStatic as unknown as string
@@ -18,6 +18,14 @@ function makeVideo(name: string, args: string[]): string {
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 beforeEach(() => resetThumbnailsForTests())
+
+describe('previousKeyframe', () => {
+  it('목표보다 앞선 마지막 키프레임을 고른다', () => {
+    expect(previousKeyframe([1.466667, 3.466667, 5.466667, 7.466667], 8.966667)).toBe(7.466667)
+    expect(previousKeyframe([1.466667, 3.466667], 1.466667)).toBe(1.466667)
+    expect(previousKeyframe([], 3)).toBeNull()
+  })
+})
 
 describe('getThumbnail accurate', () => {
   it('긴 영상의 뒤쪽 책갈피 그림이 제한 시간 안에 나온다', async () => {
