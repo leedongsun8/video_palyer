@@ -10,7 +10,8 @@ vi.mock('./ffmpeg', () => ({
   runFfmpegCapture: (args: string[], timeout?: number, low?: boolean, signal?: AbortSignal) =>
     captureImpl(args, timeout, low, signal),
   runFfmpegBinary: (args: string[], timeout?: number, low?: boolean, signal?: AbortSignal) =>
-    binaryImpl(args, timeout, low, signal)
+    binaryImpl(args, timeout, low, signal),
+  runFfprobe: async () => '{}'
 }))
 
 import { getThumbnail, releaseThumbnail, resetThumbnailsForTests } from './thumbnails'
@@ -48,6 +49,19 @@ describe('accurate thumbnail queue', () => {
     expect(gone).toBeNull()
     expect(kept && kept.length > 0).toBe(true)
     expect(seen).toContain('20.000')
+  })
+
+  it('놓친 요청 뒤에 같은 그림을 다시 받으면 그림이 나온다', async () => {
+    captureImpl = async (_args, _t, _l, signal) => {
+      await delay(80, signal)
+      return { stdout: jpeg, stderr: '' }
+    }
+    const first = getThumbnail('/v/a.mp4', 60, true, 'x')
+    await delay(15)
+    releaseThumbnail('/v/a.mp4', 60, true, 'x')
+    const second = await getThumbnail('/v/a.mp4', 60, true, 'y')
+    expect(second).toEqual(new Uint8Array(jpeg))
+    expect(await first).toBeNull()
   })
 
   it('정확한 그림이 실패하면 키프레임 그림을 대신 돌려준다', async () => {

@@ -5,9 +5,6 @@ const WIDTH = 320
 const MAX_CACHE = 400
 const ACCURATE_TIMEOUT = 12000
 const FAST_TIMEOUT = 5000
-/** TS 장면이 요청 시각과 같다고 볼 허용 오차(초). 한 프레임보다 작게 둔다 */
-const TS_LATE_SEC = 0.04
-
 const cache = new Map<string, Uint8Array>()
 const inflight = new Map<string, Promise<Uint8Array | null>>()
 const holds = new Map<string, Set<string>>()
@@ -61,13 +58,19 @@ function drop(key: string, token: string): void {
   job.waiters = set.size
   if (job.waiters > 0) return
   job.abort.abort()
+  // 끝난 뒤까지 남겨 두면 같은 그림을 다시 요청할 때 중단된 작업에 합류한다
+  if (accurateJobs.get(key) === job) accurateJobs.delete(key)
+  if (inflight.get(key) === job.promise) inflight.delete(key)
   if (!job.started) {
     const idx = accurateQueue.indexOf(job)
     if (idx >= 0) accurateQueue.splice(idx, 1)
-    accurateJobs.delete(key)
-    inflight.delete(key)
     job.resolve(null)
   }
+}
+
+function forgetJob(job: AccurateJob): void {
+  if (accurateJobs.get(job.key) === job) accurateJobs.delete(job.key)
+  if (inflight.get(job.key) === job.promise) inflight.delete(job.key)
 }
 
 function remember(key: string, bytes: Uint8Array): void {
@@ -84,23 +87,20 @@ function fastArgs(path: string, time: number): string[] {
   ]
 }
 
-function accurateSeekArgs(path: string, time: number, vf: string, loglevel: string, copyts = false): string[] {
+function accurateSeekArgs(path: string, time: number): string[] {
   return [
-    '-hide_banner', '-loglevel', loglevel, '-nostdin',
-    ...(copyts ? ['-copyts'] : []),
+    '-hide_banner', '-loglevel', 'error', '-nostdin',
     '-ss', time.toFixed(3), '-i', path,
-    '-map', '0:V:0', '-frames:v', '1', '-vf', vf,
+    '-map', '0:V:0', '-frames:v', '1', '-vf', `scale=${WIDTH}:-2`,
     '-c:v', 'mjpeg', '-q:v', '5', '-f', 'image2pipe', 'pipe:1'
   ]
 }
 
 function accurateCorrectArgs(path: string, start: number, skip: number): string[] {
-  // 출력 -ss는 showinfo가 키프레임을 먼저 보게 해서, 목표 시각은 select로 고른다
   return [
-    '-hide_banner', '-loglevel', 'info', '-nostdin',
-    '-ss', start.toFixed(6), '-i', path,
-    '-map', '0:V:0', '-frames:v', '1',
-    '-vf', `select='gte(t,${skip.toFixed(6)})',scale=${WIDTH}:-2,showinfo`,
+    '-hide_banner', '-loglevel', 'error', '-nostdin',
+    '-ss', start.toFixed(6), '-i', path, '-ss', skip.toFixed(6),
+    '-map', '0:V:0', '-frames:v', '1', '-vf', `scale=${WIDTH}:-2`,
     '-c:v', 'mjpeg', '-q:v', '5', '-f', 'image2pipe', 'pipe:1'
   ]
 }
@@ -142,13 +142,6 @@ async function probeTsIndex(path: string): Promise<{ start: number; keys: number
   }
 }
 
-function firstShowinfoPts(stderr: string): number | null {
-  const m = /pts_time:\s*([0-9.]+)/.exec(stderr)
-  if (!m) return null
-  const pts = Number(m[1])
-  return Number.isFinite(pts) ? pts : null
-}
-
 function jpegOrNull(buf: Buffer): Uint8Array | null {
   return buf.length > 0 ? new Uint8Array(buf) : null
 }
@@ -161,25 +154,10 @@ async function extractFast(path: string, time: number, signal?: AbortSignal): Pr
   }
 }
 
-async function extractAccurateFrame(
-  path: string,
-  time: number,
-  signal: AbortSignal,
-  copyts = false
-): Promise<{ bytes: Uint8Array; pts: number | null } | null> {
-  const ts = isTransportStream(path)
-  const vf = ts ? `scale=${WIDTH}:-2,showinfo` : `scale=${WIDTH}:-2`
-  const loglevel = ts ? 'info' : 'error'
+async function extractAccurateFrame(path: string, time: number, signal: AbortSignal): Promise<Uint8Array | null> {
   try {
-    const { stdout, stderr } = await runFfmpegCapture(
-      accurateSeekArgs(path, time, vf, loglevel, copyts),
-      ACCURATE_TIMEOUT,
-      true,
-      signal
-    )
-    const bytes = jpegOrNull(stdout)
-    if (!bytes) return null
-    return { bytes, pts: ts ? firstShowinfoPts(stderr) : 0 }
+    const { stdout } = await runFfmpegCapture(accurateSeekArgs(path, time), ACCURATE_TIMEOUT, true, signal)
+    return jpegOrNull(stdout)
   } catch {
     return null
   }
@@ -189,55 +167,43 @@ async function extractTsFromKeyframe(
   path: string,
   time: number,
   start: number,
-  keyPts: number,
   signal: AbortSignal
-): Promise<{ bytes: Uint8Array; pts: number | null } | null> {
-  const keyPlay = Math.max(0, keyPts - start)
-  const skip = Math.max(0, time - keyPlay)
+): Promise<Uint8Array | null> {
+  const skip = Math.max(0, time - start)
   try {
-    const { stdout, stderr } = await runFfmpegCapture(
-      accurateCorrectArgs(path, keyPlay, skip),
+    const { stdout } = await runFfmpegCapture(
+      accurateCorrectArgs(path, start, skip),
       ACCURATE_TIMEOUT,
       true,
       signal
     )
-    const bytes = jpegOrNull(stdout)
-    if (!bytes) return null
-    return { bytes, pts: firstShowinfoPts(stderr) }
+    return jpegOrNull(stdout)
   } catch {
     return null
   }
 }
 
-function tsPtsMatches(pts: number | null, start: number, time: number): boolean {
-  return pts !== null && Math.abs(pts - (start + time)) <= TS_LATE_SEC
+async function extractTsAccurate(path: string, time: number, signal: AbortSignal): Promise<Uint8Array | null> {
+  const index = await probeTsIndex(path)
+  if (signal.aborted) return null
+  // showinfo 판단은 FFmpeg 버전마다 달라서, TS는 앞 키프레임부터 목표 시각까지 디코딩한다
+  const start = index ? Math.max(0, (previousKeyframe(index.keys, index.start + time) ?? index.start) - index.start) : Math.max(0, time - 8)
+  const frame = await extractTsFromKeyframe(path, time, start, signal)
+  if (signal.aborted) return null
+  return frame
 }
 
 async function extractAccurate(job: AccurateJob): Promise<Uint8Array | null> {
   const { path, time, abort } = job
-  if (!isTransportStream(path)) {
-    const frame = await extractAccurateFrame(path, time, abort.signal)
+  if (isTransportStream(path)) {
+    const bytes = await extractTsAccurate(path, time, abort.signal)
     if (abort.signal.aborted) return null
-    if (frame) return frame.bytes
+    if (bytes) return bytes
     return extractFast(path, time, abort.signal)
   }
-
-  const index = await probeTsIndex(path)
+  const frame = await extractAccurateFrame(path, time, abort.signal)
   if (abort.signal.aborted) return null
-  const frame = await extractAccurateFrame(path, time, abort.signal, true)
-  if (abort.signal.aborted) return null
-  if (frame && index && tsPtsMatches(frame.pts, index.start, time)) return frame.bytes
-
-  if (index) {
-    const key = previousKeyframe(index.keys, index.start + time)
-    if (key !== null) {
-      const corrected = await extractTsFromKeyframe(path, time, index.start, key, abort.signal)
-      if (abort.signal.aborted) return null
-      const skip = Math.max(0, time - Math.max(0, key - index.start))
-      if (corrected && corrected.pts !== null && Math.abs(corrected.pts - skip) <= TS_LATE_SEC) return corrected.bytes
-    }
-  }
-  if (abort.signal.aborted) return null
+  if (frame) return frame
   return extractFast(path, time, abort.signal)
 }
 
@@ -248,10 +214,8 @@ async function pumpAccurate(): Promise<void> {
     while (accurateQueue.length > 0) {
       const job = accurateQueue.shift()!
       job.waiters = waiterCount(job.key)
-      if (job.waiters <= 0) {
-        accurateJobs.delete(job.key)
-        inflight.delete(job.key)
-        holds.delete(job.key)
+      if (job.waiters <= 0 || job.abort.signal.aborted) {
+        forgetJob(job)
         job.resolve(null)
         continue
       }
@@ -262,12 +226,12 @@ async function pumpAccurate(): Promise<void> {
       } catch {
         bytes = null
       }
-      job.waiters = waiterCount(job.key)
-      if (bytes && job.waiters > 0) remember(job.key, bytes)
-      accurateJobs.delete(job.key)
-      inflight.delete(job.key)
-      holds.delete(job.key)
-      job.resolve(job.waiters > 0 ? bytes : null)
+      const current = accurateJobs.get(job.key) === job
+      const active = current && !job.abort.signal.aborted && waiterCount(job.key) > 0
+      if (bytes && active) remember(job.key, bytes)
+      forgetJob(job)
+      if (current) holds.delete(job.key)
+      job.resolve(active ? bytes : null)
     }
   } finally {
     pumping = false
@@ -308,7 +272,7 @@ export async function getThumbnail(
   if (token) retain(key, token)
 
   const existing = accurateJobs.get(key)
-  if (existing) {
+  if (existing && !existing.abort.signal.aborted) {
     existing.waiters = waiterCount(key)
     return existing.promise
   }
