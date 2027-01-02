@@ -3,6 +3,7 @@
 //   RECORD=1   → e2e/output/video 에 녹화
 //   SHOTS=1    → e2e/output 에 스크린샷 저장
 import { _electron as electron } from 'playwright'
+import { spawn } from 'node:child_process'
 import { appendFileSync, copyFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,6 +14,14 @@ const OUT = join(import.meta.dirname, 'output')
 const userData = mkdtempSync(join(tmpdir(), 'video-player-e2e-'))
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+// xvfb에는 창 관리자가 없어 BrowserWindow.maximize()가 무시된다
+if (process.platform === 'linux') {
+  const wm = spawn('openbox', [], { stdio: 'ignore', detached: true })
+  wm.on('error', () => {})
+  wm.unref()
+  await sleep(400)
+}
 const near = (a, b, tol) => Math.abs(a - b) <= tol
 const results = []
 const check = (name, ok, detail) => {
@@ -587,6 +596,11 @@ try {
   await sleep(800)
   check('업데이트 확인 뒤 전체화면 종료', !(await fsOn()))
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].maximize())
+  for (let i = 0; i < 20; i++) {
+    const maximized = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMaximized())
+    if (maximized) break
+    await sleep(100)
+  }
   await sleep(400)
   await page.mouse.move(640, 300)
   await sleep(2800)
