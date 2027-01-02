@@ -574,7 +574,7 @@ button:disabled {
 }
 
 .seekbar-progress {
-  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 50%, transparent);
 }
 
 .seekbar-thumb {
